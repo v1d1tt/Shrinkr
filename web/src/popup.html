@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shrinkr</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <main class="sheet">
+    <header class="bar">
+      <h1>shrinkr</h1>
+      <button type="button" id="open-tab" class="small">open in tab ↗</button>
+    </header>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" class="visually-hidden">
+      <span id="drop-hint">Drop a file here or click to pick one.</span>
+      <span id="file-line" class="file-line" hidden><strong id="file-name"></strong> <span id="file-size"></span></span>
+      <span id="again-hint" class="again-hint" hidden>Drop or click to pick another file.</span>
+    </label>
+
+    <section id="result" class="result" hidden aria-labelledby="result-title">
+      <h2 id="result-title" class="visually-hidden">Result</h2>
+      <p class="hex" id="hex" aria-label="First bytes of the output"></p>
+      <dl class="facts" id="header-facts"></dl>
+      <dl class="facts" id="size-facts"></dl>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <div class="actions">
+      <button type="button" id="compress" class="ghost" disabled>compress</button>
+      <a id="download" class="button solid" aria-disabled="true">download .gz</a>
+    </div>
+  </main>
+</body>
+</html>

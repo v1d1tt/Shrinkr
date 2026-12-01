@@ -17,3 +17,5 @@ Terms as Shrinkr uses them.
 | Target | A size or quality goal for lossy modes, reached by binary search. |
 | Round trip | Compress and then decompress; the result must equal the input. |
 | Differential test | Check our output with another trusted tool (for example `gunzip` or `flac -t`). |
+| Stored block | A DEFLATE block that holds bytes without compression (block type 00, at most 65 535 bytes). Slice 1 writes only these. |
+| Feature flag | A per-browser switch in `web/flags/<browser>.json`, written into that browser's build. Used only after a feature was tried in that browser and failed. |

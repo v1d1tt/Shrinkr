@@ -1,96 +1,106 @@
-# Shrinkr 🗜️
-![Status Badge](https://img.shields.io/badge/Status-Submitted%20%E2%80%94%20MACS%20JC%20Project%202-success)
+# Shrinkr
 
-## Overview
-Shrinkr is a Chrome Extension designed to compress text, images, audio, and video files directly in the browser. It supports `.txt`, `.csv`, `.png`, `.jpg`, `.jpeg`,`.mp3`, `.wav` and `.mp4` formats. The extension utilizes local, browser-based compression to ensure privacy and fast processing, leveraging native Canvas APIs and WebAssembly (FFmpeg) to achieve a balance between file size reduction and quality.
+A private file compressor that runs inside your browser. Your files never leave your computer: there is no server, no account and no network request. The compression code is my own C++, compiled to WebAssembly, and one repo builds the extension for Chrome, Edge, Firefox and Safari.
 
-## Team Name: **Aaahm Aaahdmi Party**
+## Status
 
-## Team Members:
+Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slice 1, the walking skeleton, is done:
 
-| Name                  | Role / Contribution                        | Contribution % |
-| :-------------------- | :----------------------------------------- | :------------- |
-| **Vidit Arora**       | Integration, Testing, Documentation and UI | 16.67% |
-| **Kartik Sisodia**    | Decompression and Validation               | 16.67% |
-| **Sumit Singh**       | Lossless Compression                       | 16.67% |
-| **Shivam Sinha**      | Lossless Compression                       | 16.67% |
-| **Hussain**           | Lossy Compression                          | 16.67% |
-| **Govind Khandelwal** | Lossy Compression                          | 16.67% |
+- The C++ core writes a valid `.gz` file with DEFLATE "stored" blocks and a CRC-32 checksum. Stored blocks do not compress yet, so the output is 18 bytes plus 5 bytes per 64 KB larger than the input. Real compression comes in slice 2.
+- The popup sends the file to a background worker, the worker runs the core in WebAssembly, and you download the result.
+- "Open in tab" moves the page into a full browser tab.
+- Tested by hand: Firefox keeps the popup open while its file picker is open; Safari loads the build as a temporary extension.
+- CI runs the C++ tests, a `gunzip` check, the TypeScript tests, a Firefox manifest lint and an end-to-end test that loads the real Chrome extension.
 
-## Features
-*   **Multi-format Support:** Compress text (`.txt`, `.csv`), images (`.png`, `.jpg`, `.jpeg`), audio (`.mp3`), and video (`.mp4`).
-*   **Lossless & Lossy Compression:** GZIP for text, UPNG/Canvas for images, MP3 encoding, and H.264 video compression.
-*   **Real Time Metrics:** Displays Original Size, Compressed Size, Compression Ratio, and Space Savings Percentage upon completion.
-*   **Rebuild & Hash Verification:** Allows decompression testing. For lossless files, it verifies the rebuild against the original using a SHA-256 hash.
-*   **Quality Assessment:** Calculates Peak Signal-to-Noise Ratio (PSNR) for lossy image compression to track quality loss.
-*   **Graceful Error Handling:** Invalid file types and processing errors are caught and shown cleanly in the UI.
+## How it works
 
-## Installation & Deployment
-Shrinkr is provided as both a production-ready `.crx` package and a raw source directory. To ensure successful evaluation, please follow the instructions below.
+```
+popup.html / popup.ts      pick a file, show results, download (blob link)
+        | ArrayBuffer (transferred, not copied)
+        v
+worker.ts                  loads shrinkr.mjs once, feeds the file in 1 MB parts
+        |
+        v
+shrinkr.wasm               C++ core: GzipWriter (stored blocks) + CRC-32
+```
 
-###  Method 1: Production Package (.crx) — Recommended
-This is the standard distribution format for Chrome extensions.
-1.  **Download:** Open the [Shrinkr.crx](Shrinkr.crx) file in this repository and click the **"Download raw file"** button (⬇️).
-    *   *Note: Avoid "Save link as" on the file name, as it may result in binary corruption.*
-2.  **Navigate:** Open Chrome and go to `chrome://extensions/`.
-3.  **Initialize:** Ensure the **"Developer mode"** toggle in the top-right is **ON**.
-4.  **Deploy:** Drag and drop the downloaded `Shrinkr.crx` file onto the extensions page.
-5.  **Pin:** Pin **Shrinkr** from the extensions toolbar for easy access.
+The extension asks for no permissions. Its content security policy is `script-src 'self' 'wasm-unsafe-eval'`: only its own scripts run, and WebAssembly may compile.
 
-> [!IMPORTANT]
-> **Chrome Security Policy:** As of Chrome v117+, the browser may occasionally display `CRX_REQUIRED_PROOF_MISSING` for off-store extensions. This is a known browser security restriction for unverified files. If this occurs, please use **Method 2** below to load the source directly.
+## Build from a fresh clone
 
-###  Method 2: Developer Source (Load Unpacked)
-This method is the industry standard for code review and avoids all browser signature restrictions.
-1.  **Download:** Clone this repository or download the ZIP of the source code.
-2.  **Navigate:** Open `chrome://extensions/` and enable **Developer mode**.
-3.  **Load:** Click the **"Load unpacked"** button in the top-left.
-4.  **Select:** Choose the root project folder (the one containing `manifest.json`)(the one where you cloned the repository).
+You need CMake 3.28 or later, a C++23 compiler, Emscripten 7.0.1 and Node 26.
 
-## How to Use
-1. Click the Shrinkr icon in the Chrome toolbar to open the extension popup.
-2. Click **Choose a file to compress** and select a supported file.
-3. Click the **Compress File** button and wait for the process to finish.
-4. Review the size reduction metrics displayed.
-5. Click **Download Compressed File** to save it.
-6. To verify the file, select the downloaded compressed file under the **Decompress & Verify** section and click the verify button.
+```bash
+git clone https://github.com/v1d1tt/Shrinkr.git && cd Shrinkr
+```
 
-## Screenshots:
-![Compression UI](assets/ui-compression.png)
-![Decompression UI](assets/ui-verify.png)
+```bash
+npm ci
+```
 
-## Compression Results
+```bash
+npm run core:build && npm run core:test
+```
 
-| File Type | File Name | Original Size | Compressed Size | Compression Ratio | Space Savings (%) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Text | `100_item.csv` | 1.55 KB | 540 Bytes | 2.94:1 | 66.04% |
-| Text | `For_Mr_Hitesh_Mehta_Ji.txt` | 86.08 KB | 1.09 KB | 78.84:1 | 98.73% |
-| Image (JPEG) | `isspiderman.jpeg` | 616.87 KB | 114.87 KB |5.37:1 | 81.38% |
-| Image (PNG) | `structure_chart.png` | 7 MB | 5.6 MB | 1.25:1 | 20.02% |
-| Audio (MP3) | `Shoot Vol 1.mp3` | 10.87 MB | 3.25 MB | 3.34:1 | 70.09% |
-| Video (MP4) | `prithvi.mp4` | 1.5 MB | 1.02 MB | 1.47:1 | 31.93% |
+```bash
+npm run wasm:build
+```
 
+```bash
+npm run build
+```
 
-## Rebuild Verification
-The extension includes a verification tool that checks if the compressed file can be successfully rebuilt. 
+`npm run build` writes `dist/chrome`, `dist/edge`, `dist/firefox` and `dist/safari`.
 
-*   **Lossless (Text):** We use a SHA-256 Web Crypto API hash comparison. If the decompressed file matches the original byte-for-byte, the UI displays a green "Perfect Match" indicator.
-*   **Lossy (Image/Audio/Video):** Because data is permanently discarded, byte-for-byte equality is impossible. The UI will calculate the PSNR (for images) or display the applied settings (like 96kbps audio or CRF 28 video).
+## Load the extension
 
-## Algorithm Explanation
-*   **Text (GZIP):** We utilize the `fflate` library for fast GZIP compression. Text contains highly redundant characters, making dictionary-based algorithms extremely effective.
-*   **Images (Canvas API / UPNG):** We leverage the native HTML5 Canvas `toBlob` method for JPEG compression, discarding high-frequency detail. For PNG, we utilize `UPNG.js` to strip redundant data losslessly.
-*   **Audio (LameJS):** Audio is decoded into PCM floats using the Web Audio API, clamped to 16-bit integers, and encoded to a 96kbps MP3 stream using `lamejs`, removing frequencies inaudible to humans.
-*   **Video (FFmpeg WASM):** We use a WebAssembly port of FFmpeg inside a background Web Worker. We apply the `libx264` codec with a CRF of 28, reducing temporal redundancy between frames while preserving spatial quality.
+| Browser | Steps |
+|---|---|
+| Chrome | `chrome://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome` |
+| Edge | `edge://extensions`, turn on Developer mode, Load unpacked, pick `dist/edge` |
+| Firefox | `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick `dist/firefox/manifest.json` |
+| Safari | Settings > Advanced > Show features for web developers; then Settings > Developer > Add Temporary Extension, pick `dist/safari` |
 
-## Limitations
-*   **Browser Memory Constraints:** Very large videos (>100MB) might crash the FFmpeg Web Worker due to browser heap limits.
-*   **Video Speed:** WebAssembly video compression is CPU-intensive and will run slower than native desktop applications.
-*   **Strict Formats:** Only `.txt, .csv, .png, .jpg, .mp3, .wav, .mp4` are fully supported by the UI handler right now.
+Temporary extensions in Firefox and Safari are removed when the browser quits. Safari asks once for permission to download from the extension.
 
-## References
-*   [fflate (GZIP compression)](https://github.com/101arrowz/fflate)
-*   [UPNG.js (Lossless PNG)](https://github.com/photopea/UPNG.js)
-*   [LameJS (MP3 Encoding)](https://github.com/zhuker/lamejs)
-*   [FFmpeg WASM (Video)](https://github.com/ffmpegwasm/ffmpeg.wasm)
-*   [MDN Web Docs - Web Crypto API](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest)
+## Browser differences
+
+Each browser gets the same code. A feature is switched off in one browser only after it was tried there and failed. The switch is a flag in `web/flags/<browser>.json`.
+
+| Browser | Difference | Reason |
+|---|---|---|
+| Safari | The toolbar icon opens the page in a full tab, not in the popup | In a Safari extension popup the download link does nothing. In a tab it works (tested on 2026-12-02). |
+
+## Tests
+
+| Layer | Tool | Command |
+|---|---|---|
+| C++ unit and round-trip tests | GoogleTest 1.18 | `npm run core:test` |
+| Our `.gz` opens in the system `gunzip` | CTest script | `npm run core:test` |
+| TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
+| End to end: load `dist/chrome`, compress, download, gunzip | Playwright 1.65 | `npm run e2e` |
+| Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |
+
+## Project layout
+
+```
+core/            C++23 library (include/, src/, tests/)
+cli/             shrinkr-cli, the native command-line tool
+wasm/            C interface that the worker calls
+web/src/         popup, worker and helpers (TypeScript)
+web/manifests/   base manifest + one change file per browser
+web/flags/       feature flags per browser
+scripts/build.ts build script: esbuild + wasm + one manifest per browser
+e2e/             Playwright tests
+docs/            PRD, ADRs, learning notes
+```
+
+## Stack
+
+C++23 with CMake, Emscripten 7.0.1, TypeScript 7.0, esbuild 0.28, GoogleTest 1.18, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
+
+## Credits
+
+The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1), bundled through Fontsource.
+
+Shrinkr began as a team project for SSE (Society of Software Engineers), DTU. Version 2 is a solo rebuild.
