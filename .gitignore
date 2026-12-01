@@ -1,0 +1,12 @@
+# Build output (never committed: binaries, wasm, ZIPs)
+build/
+build-wasm/
+dist/
+*.wasm
+*.crx
+*.zip
+node_modules/
+test-results/
+playwright-report/
+.local/
+.DS_Store
