@@ -50,3 +50,20 @@ export async function takeHandoff(): Promise<Handoff | undefined> {
   if (h) await run("readwrite", (s) => s.delete(KEY));
   return h;
 }
+
+// The media tab's video jobs use their own entry, with the target size.
+export interface MediaHandoff {
+  file: File;
+  targetBytes: number;
+}
+const MEDIA_KEY = "media";
+
+export async function saveMediaHandoff(h: MediaHandoff): Promise<void> {
+  await run("readwrite", (s) => s.put(h, MEDIA_KEY));
+}
+
+export async function takeMediaHandoff(): Promise<MediaHandoff | undefined> {
+  const h = await run<MediaHandoff | undefined>("readonly", (s) => s.get(MEDIA_KEY));
+  if (h) await run("readwrite", (s) => s.delete(MEDIA_KEY));
+  return h;
+}

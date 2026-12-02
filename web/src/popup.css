@@ -164,3 +164,19 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 [hidden] { display: none !important; }
+
+/* Media tab */
+.media-info { margin: 0 14px 10px; }
+.modes { margin: 0 14px 10px; padding: 0; border: 0; display: grid; gap: 6px; }
+.modes label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.modes input[type="radio"] { accent-color: var(--rust); margin: 0; }
+.modes .knob { margin-left: auto; display: flex; align-items: center; gap: 4px; font: 12px var(--mono); color: var(--muted); }
+.modes select, .modes input[type="number"] {
+  font: 12px var(--mono); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule); padding: 2px 4px; width: 8.5em;
+}
+.note { margin: 0 14px 10px; font-size: 12px; color: var(--muted); }
+.bar-progress { display: block; width: calc(100% - 28px); margin: 0 14px 6px; height: 6px; accent-color: var(--rust); }
+.preview video, .preview audio { display: block; width: 100%; margin: 0 0 10px; }
+#panel-media .drop + .drop { margin-top: -4px; }
+.note a { color: var(--ink); font-family: var(--mono); }

@@ -39,3 +39,23 @@ Terms as Shrinkr uses them.
 | rANS | Range asymmetric numeral systems: an entropy coder that spends fractional bits per symbol, like arithmetic coding, at about the speed of Huffman decoding. |
 | Selector | In a `.shr` block, the number of the frequency table that a group of 64 symbols uses. |
 | Hand-off | The popup stores the picked file in IndexedDB and opens a tab, which takes the file and runs the job (max mode on files over 2 MiB). |
+| FLAC | Free Lossless Audio Codec (RFC 9639). Shrinkr writes and reads it with its own C++ code. |
+| Block (audio) | 4 096 samples per channel that the FLAC encoder codes together as one frame. |
+| Subframe | One channel of a FLAC frame, coded as constant, verbatim, fixed predictor or LPC, whichever is smallest. |
+| LPC | Linear prediction: each sample is predicted from the previous 1-12 samples with quantized coefficients; only the error (the residual) is stored. |
+| Levinson-Durbin | The O(p²) recursion that finds the LPC coefficients for every order 1..p from the autocorrelation, without solving each system from scratch. |
+| Tukey window | A window that is flat in the middle and fades to zero at both ends; applied before autocorrelation so the block edges do not distort the prediction. |
+| Rice code | A code for a residual: the high bits in unary, the low k bits as they are. FLAC chooses k per partition. |
+| Partition order | A block's residuals are split into 2^order equal parts, each with its own Rice parameter. The encoder picks the order bottom-up by merging the costs of child parts. |
+| Stereo mode | How a FLAC frame codes two channels: left/right, left/side, right/side or mid/side (side = left - right). The encoder costs all four. |
+| STREAMINFO | The FLAC header block: sizes, sample rate, channels, bits, sample count and the MD5 of the audio. |
+| Box | The unit of an MP4 file: a size, a four-letter type and a body, which can hold more boxes. |
+| moov / mdat | The MP4 box with the description of every track (moov) and the box with the coded audio and video (mdat). |
+| Sample table | Per track, for every sample (a video frame or an audio frame): offset in the file, size, decode time, presentation time, key frame or not. Built from the stts, ctts, stss, stsz, stsc and stco/co64 boxes. |
+| Sample entry | The box in stsd that names a track's codec and holds its setup bytes (avcC for H.264, esds for AAC, dOps for Opus). |
+| Fast start | An MP4 with moov before mdat, so a player can start before the whole file has arrived. |
+| Remux | Write the same samples into a new container, with no re-encode. Shrinkr's lossless MP4 mode is a fast-start remux. |
+| Edit list | An MP4 box (elst) that says which part of a track's media time to show; used to hide the delay that B-frames add. |
+| WebCodecs | The browser API for the browser's own audio and video encoders and decoders (VideoEncoder, AudioEncoder and their decoders). |
+| Encoder self-test | A short real encode (8 frames, 3 s limit) that Shrinkr runs before trusting an H.264 setting, because a browser can report a setting as supported and then hang. |
+| Codec check | `codec-probe.html`: a page that encodes and decodes with each codec in the page and in a worker and prints the result; linked from the media tab. |

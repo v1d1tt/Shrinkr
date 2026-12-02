@@ -22,7 +22,7 @@ rmSync(join(root, "dist"), { recursive: true, force: true });
 
 // Files shared by all four builds go to a staging folder first.
 mkdirSync(stage, { recursive: true });
-for (const f of ["popup.html", "popup.css"]) cpSync(join(src, f), join(stage, f));
+for (const f of ["popup.html", "popup.css", "codec-probe.html"]) cpSync(join(src, f), join(stage, f));
 for (const f of wasmFiles) cpSync(f, join(stage, f.split("/").pop()!));
 mkdirSync(join(stage, "icons"));
 for (const size of ICON_SIZES) writeFileSync(join(stage, "icons", `icon-${size}.png`), iconPng(size));
@@ -42,7 +42,7 @@ for (const browser of BROWSERS) {
   // feature flags written into the code.
   const flags = readFileSync(join(root, "web/flags", `${browser}.json`), "utf8");
   await build({
-    entryPoints: [join(src, "popup.ts"), join(src, "worker.ts")],
+    entryPoints: [join(src, "popup.ts"), join(src, "worker.ts"), join(src, "codec-probe.ts"), join(src, "codec-probe-worker.ts"), join(src, "media-worker.ts"), join(src, "background.ts")],
     outdir: out,
     bundle: true,
     format: "esm",

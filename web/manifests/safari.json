@@ -1,1 +1,8 @@
-{}
+{
+  "action": {
+    "default_popup": null
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

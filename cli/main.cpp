@@ -141,7 +141,10 @@ int crc_bench(std::size_t mb) {
 
 }  // namespace
 
+int media_command(int argc, char** argv);  // cli/media.cpp
+
 int main(int argc, char** argv) {
+    if (const int r = media_command(argc, argv); r >= 0) return r;
     if (argc >= 2 && std::string_view(argv[1]) == "crc-bench") {
         return crc_bench(argc >= 3 ? std::stoul(argv[2]) : 256);
     }

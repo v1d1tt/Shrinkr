@@ -1,5 +1,5 @@
 // Merge the base manifest with one browser's change file. Objects merge
-// key by key; any other value in the change file replaces the base value.
+// key by key; null removes the key; any other value replaces the base value.
 export const BROWSERS = ["chrome", "edge", "firefox", "safari"] as const;
 export type Browser = (typeof BROWSERS)[number];
 
@@ -13,7 +13,8 @@ export function mergeManifest(base: Json, change: Json): Json {
   if (!isObject(base) || !isObject(change)) return change;
   const out: { [key: string]: Json } = { ...base };
   for (const [key, value] of Object.entries(change)) {
-    out[key] = key in out ? mergeManifest(out[key], value) : value;
+    if (value === null) delete out[key];
+    else out[key] = key in out ? mergeManifest(out[key], value) : value;
   }
   return out;
 }

@@ -4,7 +4,7 @@ A private file compressor that runs inside your browser. Your files never leave 
 
 ## Status
 
-Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton), 2 (DEFLATE and Verify) and 3 (max mode and BWT) are done:
+Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT) and 5 (audio and video) are done:
 
 - **Compress, two results side by side:** every file becomes a standard `.gz` and a `.shr` (my own format), and the page shows both with their size, ratio, time and check.
 - **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
@@ -13,7 +13,12 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking sk
 - **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any file against any original, including `.gz` files made by other tools.
 - **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed).
 - **Checks:** the system `gunzip` and zlib open our `.gz` files in both modes; our decoder opens zlib's output at every level; SA-IS is checked against a naive suffix sort; both decoders are fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
-- "Open in tab" moves the page into a full browser tab. Tested by hand in Chrome, Firefox and Safari.
+- **Audio, lossless (WAV to FLAC):** my own FLAC encoder. Per block of 4 096 samples it tries constant, verbatim, fixed predictors 0-4 and LPC orders 1-12 (Tukey window, autocorrelation, Levinson-Durbin, quantized coefficients), costs every candidate in bits and keeps the smallest. Stereo: left/right, left/side, right/side and mid/side are all costed. Residuals use Rice codes with a bottom-up partition search. The MD5 in the header is my own C++ (Web Crypto has no MD5). Within 0.1 % of `flac -8` on the test audio (table below).
+- **FLAC check:** my own FLAC decoder reads the new file back (every CRC-8, CRC-16 and the MD5) and compares the samples with the WAV by SHA-256. The media tab also checks any `.flac` against its WAV.
+- **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
+- **MP4 fast start, lossless:** my C++ muxer works out the `moov` size first, so `moov` goes before the media data and the file can play while it downloads. With no re-encode, every frame stays the same (checked with FFmpeg); the output is made of slices of the input file, so nothing is copied.
+- **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
+- "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari.
 
 ### Benchmark: Canterbury Corpus
 
@@ -52,6 +57,21 @@ Shrinkr's `.shr` is behind `bzip2 -9` on the smallest files (`grammar.lsp`, `xar
 
 Measured on macOS with Apple gzip 487 (`scripts/canterbury.sh`); CI runs the same script against GNU gzip on Linux and fails above +1 %.
 
+### FLAC against `flac -8`
+
+Test audio from `shrinkr-cli test-wav` (made by my own code, so no file is stored in git). `flac -8` with `--no-padding --no-seektable`; its files still carry a small vendor comment.
+
+| Audio | PCM bytes | `flac -8` | Shrinkr | Difference |
+|---|---:|---:|---:|---:|
+| music: stereo 16-bit 44.1 kHz, 3 s | 529,200 | 263,116 | 263,286 | +0.06 % |
+| noise: stereo white noise | 529,200 | 509,089 | 509,044 | -0.01 % |
+| hires24: stereo 24-bit 96 kHz sweep | 1,152,000 | 679,724 | 680,215 | +0.07 % |
+| surround: 6 channels 16-bit 48 kHz | 1,152,000 | 170,313 | 159,580 | -6.30 % |
+| mono8: 8-bit 22.05 kHz sweep | 44,100 | 14,094 | 13,755 | -2.41 % |
+| silence | 529,200 | 550 | 506 | -8.00 % |
+
+CI fails if any file is more than 2 % larger than `flac -8` (`core/tests/flac_diff.cmake`). Speed (native Release build, the owner's Mac): 60 s of stereo 44.1 kHz audio in 0.72 s, about 80 times real time; `flac -8` takes 0.15 s, with SIMD code that Shrinkr does not have.
+
 ### CRC-32 speed (MB/s, 64 MB of random bytes)
 
 | Build | Byte table | Slicing-by-8 |
@@ -72,8 +92,12 @@ popup.html / popup.ts      compress tab (fast | max) | verify tab, .gz and .shr 
 worker.ts                  loads shrinkr.mjs once
         |                  compress: .gz (fast: 1 MB parts; max: whole file) and .shr, then checks both
         |                  verify: decodes the .gz or .shr, SHA-256 of both (Web Crypto)
+        |
+media-worker.ts            media tab: WAV -> FLAC (1 MB parts) and the FLAC check; MP4 box headers, then
+        |                  moov only (File.slice); fast-start remux; H.264 re-encode and AAC/Opus with
+        |                  WebCodecs; our muxer writes the file, the page joins it as a Blob
         v
-shrinkr.wasm               C++ core: Deflater (fast), deflate_max (binary tree + optimal parse),
+shrinkr.wasm               C++ core: FLAC encoder and decoder, MD5, MP4 box parser and muxer, Deflater (fast), deflate_max (binary tree + optimal parse),
                            ShrWriter (SA-IS -> BWT -> MTF -> zero runs -> rANS), inflate, shr reader, CRC-32
 ```
 
@@ -95,7 +119,7 @@ npm ci
 npm run core:build && npm run core:test
 ```
 
-The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS). The benchmark (`npm run bench`) also needs `zopfli`, `bzip2` and `xz` on the path.
+The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS), and the media tests need `flac` and `ffmpeg` (`brew install flac ffmpeg`, or `apt install flac ffmpeg`). The benchmark (`npm run bench`) also needs `zopfli`, `bzip2` and `xz` on the path.
 
 On macOS, build with Apple clang (the default). Homebrew GCC 16 builds the code without warnings, but 11 gzip tests then fail: a GCC and Apple linker issue puts wrong bytes in the gzip header (details in [docs/learning/03.md](docs/learning/03.md#gcc-16-on-macos)). GCC on Linux, which CI uses, is not affected.
 
@@ -126,7 +150,12 @@ Each browser gets the same code. A feature is switched off in one browser only a
 
 | Browser | Difference | Reason |
 |---|---|---|
-| Safari | The toolbar icon opens the page in a full tab, not in the popup | In a Safari extension popup the download link does nothing. In a tab it works (tested on 2026-12-02). |
+| Safari | The build has no popup: the toolbar icon opens the page in a full tab (a background script does it) | In a Safari extension popup the download link does nothing. In a tab it works (tested on 2026-12-02). An earlier version opened the popup and then moved to a tab; Safari kept both open, because `window.close()` does not close its popups. |
+
+Audio and video work in Safari 27 with no flag; two Safari behaviours are handled in the shared code (tested by hand on 2026-12-02 with the codec check page):
+
+- **H.264:** Safari says it supports the Main and High profiles, but with frame reordering its encoder never finishes (`flush()` never returns). Before a video job Shrinkr runs a short test encode of each setting with a 3 s limit and uses the first that works: in Safari that is High without frame reordering; in Chrome, High with it.
+- **AAC:** Safari's encoder gives a whole MPEG-4 ES descriptor where WebCodecs asks for the AAC config; Shrinkr takes the config out of it (a test uses Safari's exact bytes).
 
 ## Tests
 
@@ -135,19 +164,22 @@ Each browser gets the same code. A feature is switched off in one browser only a
 | C++ unit tests and round-trip property tests on random inputs | GoogleTest 1.18 | `npm run core:test` |
 | Differential: system `gunzip` and zlib open our `.gz` (fast and max mode); our decoder opens zlib's output at levels 0-9 and every strategy | CTest + zlib (tests only) | `npm run core:test` |
 | The same C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer | clang | CI |
-| Fuzzing the `.gz` and `.shr` readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Fuzzing the `.gz`, `.shr`, FLAC and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Differential: `flac -t` accepts our FLAC (CRCs and MD5); `flac -d` of ours and our decoder on `flac -8` output give back the exact samples; size within 2 % of `flac -8` | CTest + xiph flac | `npm run core:test` |
+| Differential: FFmpeg makes MP4s (B-frames, AAC, Opus, video only); our fast-start remux decodes to the same frames (framemd5) with moov first | CTest + FFmpeg | `npm run core:test` |
 | Ratio within 1 % of `gzip -6` on the Canterbury Corpus (fast mode) | `scripts/canterbury.sh` | `npm run bench:canterbury` |
 | Benchmark against `gzip -9`, zopfli, `bzip2 -9`, `xz -9`; fails unless max mode beats `gzip -9` | `shrinkr-bench` (`bench/`) | `npm run bench` (needs zopfli, bzip2, xz) |
 | SA-IS against a naive suffix sort; the match finder against brute force | GoogleTest | `npm run core:test` |
 | TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off | Playwright 1.65 | `npm run e2e` |
+| End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
 | Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |
 
 ## Project layout
 
 ```
 core/            C++23 library (include/, src/, tests/, fuzz/)
-cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr)
+cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr, flac, unflac, remux, mp4-info, test-wav)
 bench/           shrinkr-bench, the Canterbury benchmark
 wasm/            C interface that the worker calls
 web/src/         popup, worker and helpers (TypeScript)
@@ -160,9 +192,11 @@ docs/            PRD, ADRs, learning notes
 
 ## Stack
 
-C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, GoogleTest 1.18, zlib (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions; gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
+C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, WebCodecs (the browser's H.264, AAC and Opus codecs), GoogleTest 1.18, zlib, xiph flac and FFmpeg (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions; gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
 
 ## Credits
+
+All test audio and video is made at test time by my own code (`shrinkr-cli test-wav`) or by FFmpeg's built-in test sources (`testsrc2`, `sine`); no media file is stored in the repo.
 
 The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1), bundled through Fontsource.
 
