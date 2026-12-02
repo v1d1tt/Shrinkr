@@ -127,6 +127,32 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; text-align: right; font-family: var(--mono); }
 
+.mode {
+  margin: -4px 14px 12px;
+  padding: 0;
+  border: 0;
+  font: 13px/20px var(--mono);
+}
+.mode legend { float: left; padding: 0; margin-right: 14px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.mode label { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; white-space: nowrap; cursor: pointer; }
+.mode input { accent-color: var(--rust); margin: 0; }
+.mode small { float: right; color: var(--muted); font-size: 11px; }
+
+.compare {
+  width: 100%;
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.compare th, .compare td { padding: 2px 0; text-align: right; font-weight: 400; }
+.compare thead th { font: 600 13px var(--mono); border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
+.compare thead small { font-weight: 400; color: var(--muted); }
+.compare tbody th { text-align: left; color: var(--muted); }
+.compare td { font-family: var(--mono); width: 38%; }
+.compare tbody tr:first-child > * { padding-top: 6px; }
+.compare td.win { color: var(--rust); font-weight: 600; }
+.compare td.bad { text-decoration: underline wavy var(--rust); }
+
 .status { margin: 0 14px; min-height: 1em; font-size: 12px; color: var(--muted); }
 .status:empty { display: none; }
 

@@ -3,6 +3,8 @@
 import type { FromWorker, ToWorker } from "./messages.ts";
 import type { VerifyResult } from "./verify.ts";
 import { flags } from "./flags.ts";
+import { saveHandoff, takeHandoff } from "./handoff.ts";
+import { type GzMode, needsTab } from "./jobs.ts";
 import {
   describeGzip,
   formatBytes,
@@ -108,14 +110,36 @@ function fileTarget(label: HTMLLabelElement, input: HTMLInputElement, onFile: (f
 // ---- Compress -------------------------------------------------------------
 const fileInput = $<HTMLInputElement>("file");
 const compressBtn = $<HTMLButtonElement>("compress");
-const download = $<HTMLAnchorElement>("download");
+const downloads = { gz: $<HTMLAnchorElement>("download"), shr: $<HTMLAnchorElement>("download-shr") };
 const status = $<HTMLParagraphElement>("status");
 let file: File | undefined;
 let compressJob = 0;
-let downloadUrl: string | undefined;
+let compressMode: GzMode = "fast";  // the mode of the job in flight
+const downloadUrls: string[] = [];
 // After a result, the left button starts a new file instead of compressing
 // the same file again.
 let showingResult = false;
+
+const modeHints: Record<GzMode, string> = {
+  fast: "lazy matching",
+  max: "optimal parse",
+};
+function selectedMode(): GzMode {
+  return document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value === "max" ? "max" : "fast";
+}
+function setMode(mode: GzMode): void {
+  document.querySelector<HTMLInputElement>(`input[name="mode"][value="${mode}"]`)!.checked = true;
+  $("mode-hint").textContent = modeHints[mode];
+}
+document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((radio) =>
+  radio.addEventListener("change", () => {
+    setMode(selectedMode());
+    if (showingResult) {
+      clearResult();
+      setShowingResult(false);
+    }
+  }),
+);
 
 function setShowingResult(on: boolean): void {
   showingResult = on;
@@ -126,13 +150,14 @@ function setShowingResult(on: boolean): void {
 function clearResult(): void {
   $("result").hidden = true;
   status.textContent = "";
-  if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-  downloadUrl = undefined;
-  download.removeAttribute("href");
-  download.setAttribute("aria-disabled", "true");
+  for (const url of downloadUrls.splice(0)) URL.revokeObjectURL(url);
+  for (const a of Object.values(downloads)) {
+    a.removeAttribute("href");
+    a.setAttribute("aria-disabled", "true");
+  }
 }
 
-fileTarget($<HTMLLabelElement>("drop"), fileInput, (f) => {
+function pickFile(f: File): void {
   file = f;
   $("drop-hint").hidden = true;
   $("file-line").hidden = false;
@@ -141,7 +166,19 @@ fileTarget($<HTMLLabelElement>("drop"), fileInput, (f) => {
   compressBtn.disabled = false;
   clearResult();
   setShowingResult(false);
-});
+}
+fileTarget($<HTMLLabelElement>("drop"), fileInput, pickFile);
+
+async function startCompress(f: File, mode: GzMode): Promise<void> {
+  clearResult();
+  compressBtn.disabled = true;
+  status.textContent = mode === "max" ? "Compressing (max mode and .shr)…" : "Compressing…";
+  const buf = await f.arrayBuffer();
+  compressJob = ++jobId;
+  compressMode = mode;
+  const msg: ToWorker = { type: "compress", id: compressJob, buf, mode };
+  worker.postMessage(msg, [buf]);
+}
 
 compressBtn.addEventListener("click", async () => {
   if (showingResult) {
@@ -150,18 +187,30 @@ compressBtn.addEventListener("click", async () => {
     return;
   }
   if (!file) return;
-  clearResult();
-  compressBtn.disabled = true;
-  status.textContent = "Compressing…";
-  const buf = await file.arrayBuffer();
-  compressJob = ++jobId;
-  const msg: ToWorker = { type: "gzip", id: compressJob, buf };
-  worker.postMessage(msg, [buf]);
+  const mode = selectedMode();
+  if (ext && needsTab(mode, file.size, inTab)) {
+    // A long job in a popup stops when the popup loses focus: hand the file
+    // to a tab and run it there.
+    await saveHandoff({ file, mode });
+    await ext.tabs.create({ url: ext.runtime.getURL("popup.html?view=tab&job=handoff") });
+    window.close();
+    return;
+  }
+  await startCompress(file, mode);
 });
 
-function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File): void {
-  const out = new Uint8Array(msg.buf);
-  const hex = hexBytes(out);
+function setDownload(a: HTMLAnchorElement, bytes: Uint8Array, type: string, name: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+  downloadUrls.push(url);
+  a.href = url;
+  a.download = name;
+  a.setAttribute("aria-disabled", "false");
+}
+
+function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File, mode: GzMode): void {
+  const gz = new Uint8Array(msg.gz.buf);
+  const shr = new Uint8Array(msg.shr.buf);
+  const hex = hexBytes(gz);
   const hexEl = $("hex");
   hexEl.replaceChildren();
   hex.forEach((h, i) => {
@@ -169,31 +218,57 @@ function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File): vo
     span.textContent = h;
     hexEl.append(span, " ");
   });
-  if (out.length > hex.length) hexEl.append("…");
-  fillFacts($("header-facts"), describeGzip(out));
+  if (gz.length > hex.length) hexEl.append("…");
+  fillFacts($("header-facts"), describeGzip(gz));
   fillFacts($("size-facts"), [
     { label: "Original", value: formatBytes(f.size) },
-    { label: "Compressed", value: formatBytes(out.length) },
-    { label: "Ratio", value: formatRatio(f.size, out.length) },
-    { label: "CRC-32", value: formatCrc32(msg.crc32) },
-    { label: "Time", value: formatMs(msg.ms) },
+    { label: "CRC-32", value: formatCrc32(msg.gz.crc32) },
   ]);
-  showVerdict($("check-verdict"), msg.check, true);
-  showHash($("check-hash"), "SHA-256 (both)", msg.check.match ? msg.check.originalSha256 : undefined);
+
+  $("gz-mode").textContent = mode;
+  const cells = { gz: { out: msg.gz, size: gz.length }, shr: { out: msg.shr, size: shr.length } };
+  for (const [key, { out, size }] of Object.entries(cells)) {
+    $(`${key}-size`).textContent = formatBytes(size);
+    $(`${key}-ratio`).textContent = formatRatio(f.size, size);
+    $(`${key}-time`).textContent = formatMs(out.ms);
+    const check = $(`${key}-check`);
+    check.textContent = verdict(out.check, true).word;
+    check.classList.toggle("bad", !out.check.match);
+  }
+  // The smaller result in the accent colour.
+  $("gz-size").classList.toggle("win", gz.length < shr.length);
+  $("shr-size").classList.toggle("win", shr.length < gz.length);
+
+  // Both files must decode to the original for a MATCH.
+  const failed = !msg.gz.check.match ? msg.gz.check : !msg.shr.check.match ? msg.shr.check : undefined;
+  showVerdict($("check-verdict"), failed ?? msg.gz.check, true);
+  if (!failed) $("check-verdict").querySelector("span")!.textContent = "both results decode to the original";
+  showHash($("check-hash"), "SHA-256 (all three)", failed ? undefined : msg.gz.check.originalSha256);
   $("result").hidden = false;
   status.textContent = "";
 
-  downloadUrl = URL.createObjectURL(new Blob([out], { type: "application/gzip" }));
-  download.href = downloadUrl;
-  download.download = outputName(f.name);
-  download.setAttribute("aria-disabled", "false");
+  setDownload(downloads.gz, gz, "application/gzip", outputName(f.name));
+  setDownload(downloads.shr, shr, "application/octet-stream", outputName(f.name, ".shr"));
   setShowingResult(true);
+}
+
+// A tab opened for a long job: take the file the popup handed over.
+if (inTab && new URLSearchParams(location.search).get("job") === "handoff") {
+  void takeHandoff().then((h) => {
+    if (!h) {
+      status.textContent = "The file did not arrive from the popup. Pick it again here.";
+      return;
+    }
+    setMode(h.mode);
+    pickFile(h.file);
+    void startCompress(h.file, h.mode);
+  });
 }
 
 // ---- Verify ---------------------------------------------------------------
 const verifyBtn = $<HTMLButtonElement>("verify");
 const verifyStatus = $<HTMLParagraphElement>("verify-status");
-let gzFile: File | undefined;
+let packedFile: File | undefined;
 let originalFile: File | undefined;
 let verifyJob = 0;
 
@@ -208,11 +283,11 @@ function pickedLine(el: HTMLElement, f: File): void {
 function verifyInputsChanged(): void {
   $("verify-result").hidden = true;
   verifyStatus.textContent = "";
-  verifyBtn.disabled = !(gzFile && originalFile);
+  verifyBtn.disabled = !(packedFile && originalFile);
 }
 
 fileTarget($<HTMLLabelElement>("drop-gz"), $<HTMLInputElement>("file-gz"), (f) => {
-  gzFile = f;
+  packedFile = f;
   pickedLine($("gz-line"), f);
   verifyInputsChanged();
 });
@@ -223,14 +298,14 @@ fileTarget($<HTMLLabelElement>("drop-original"), $<HTMLInputElement>("file-origi
 });
 
 verifyBtn.addEventListener("click", async () => {
-  if (!gzFile || !originalFile) return;
+  if (!packedFile || !originalFile) return;
   verifyBtn.disabled = true;
   $("verify-result").hidden = true;
   verifyStatus.textContent = "Decoding and comparing…";
-  const [gz, original] = await Promise.all([gzFile.arrayBuffer(), originalFile.arrayBuffer()]);
+  const [packed, original] = await Promise.all([packedFile.arrayBuffer(), originalFile.arrayBuffer()]);
   verifyJob = ++jobId;
-  const msg: ToWorker = { type: "verify", id: verifyJob, gz, original };
-  worker.postMessage(msg, [gz, original]);
+  const msg: ToWorker = { type: "verify", id: verifyJob, packed, original };
+  worker.postMessage(msg, [packed, original]);
 });
 
 function showVerified(msg: Extract<FromWorker, { type: "verified" }>): void {
@@ -254,7 +329,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   if (msg.id === compressJob && file) {
     compressBtn.disabled = false;
     if (msg.type === "error") status.textContent = `Error: ${msg.message}`;
-    else if (msg.type === "done") showCompressed(msg, file);
+    else if (msg.type === "done") showCompressed(msg, file, compressMode);
   } else if (msg.id === verifyJob) {
     if (msg.type === "error") {
       verifyStatus.textContent = `Error: ${msg.message}`;

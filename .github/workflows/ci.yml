@@ -30,6 +30,24 @@ jobs:
       - name: Canterbury Corpus, within 1 % of gzip -6
         run: scripts/canterbury.sh build/shrinkr-cli
 
+      # Benchmark (Release build): ratio and MB/s against gzip -9, zopfli,
+      # bzip2 -9 and xz -9. Fails unless max mode beats gzip -9 in total.
+      # The table goes to the run summary and into the README.
+      - name: Install benchmark tools
+        run: sudo apt-get install -y zopfli bzip2 xz-utils
+      - name: Benchmark on the Canterbury Corpus
+        run: |
+          set -o pipefail  # keep the gate's exit code through tee
+          cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release -DSHRINKR_TESTS=OFF
+          cmake --build build-rel -j --target shrinkr-bench
+          build-rel/shrinkr-bench .cache/canterbury --gate | tee bench.md
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark
+          path: bench.md
+          retention-days: 30
+
       # The same tests under AddressSanitizer + UndefinedBehaviorSanitizer.
       - name: GoogleTest under ASan and UBSan
         run: |
@@ -49,6 +67,16 @@ jobs:
             build-fuzz/shrinkr-cli gzip "$f" "fuzz-corpus/$(basename "$f").ours.gz"
           done
           build-fuzz/inflate_fuzz -max_total_time=60 -max_len=65536 fuzz-corpus
+      # The .shr reader, 60 s, seeded with our .shr files.
+      - name: Fuzz .shr reader (libFuzzer + ASan + UBSan, 60 s)
+        run: |
+          cmake --build build-fuzz -j --target shr_fuzz
+          mkdir -p shr-corpus
+          printf 'x' > one.bin
+          for f in README.md docs/PRD.md core/src/deflate.cpp one.bin; do
+            build-fuzz/shrinkr-cli shr "$f" "shr-corpus/$(basename "$f").shr"
+          done
+          build-fuzz/shr_fuzz -max_total_time=60 -max_len=65536 shr-corpus
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

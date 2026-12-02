@@ -4,15 +4,36 @@ A private file compressor that runs inside your browser. Your files never leave 
 
 ## Status
 
-Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton) and 2 (DEFLATE and Verify) are done:
+Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton), 2 (DEFLATE and Verify) and 3 (max mode and BWT) are done:
 
-- **Compress:** my own DEFLATE encoder writes standard `.gz` files. It finds repeats with hash chains and lazy matching, builds length-limited Huffman codes with package-merge, and picks the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
-- **Verify:** my own decoder (two-level lookup tables) decodes a `.gz`, and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any `.gz` against any original, including files made by other tools.
-- **Ratio:** on the Canterbury Corpus the output is 0.05 % smaller than `gzip -6` in total (table below). CI fails if it is ever more than 1 % larger.
-- **Checks:** the system `gunzip` and zlib open our files; our decoder opens zlib's output at every level; the decoder is fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
+- **Compress, two results side by side:** every file becomes a standard `.gz` and a `.shr` (my own format), and the page shows both with their size, ratio, time and check.
+- **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
+- **`.gz`, max mode:** a binary-tree match finder, optimal parsing as a shortest path with 5 cost-model passes, and block splitting. 7.9 % smaller than `gzip -9` on the Canterbury Corpus, within 0.2 % of zopfli, and still a normal `.gz`.
+- **`.shr`:** SA-IS suffix array (linear time), Burrows-Wheeler transform, move-to-front, zero-run coding and rANS with up to 16 frequency tables per block; a CRC-32 per block ([format](docs/adr/0004-shr-file-format.md)). Smaller than `bzip2 -9` in total.
+- **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any file against any original, including `.gz` files made by other tools.
+- **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed).
+- **Checks:** the system `gunzip` and zlib open our `.gz` files in both modes; our decoder opens zlib's output at every level; SA-IS is checked against a naive suffix sort; both decoders are fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
 - "Open in tab" moves the page into a full browser tab. Tested by hand in Chrome, Firefox and Safari.
 
-### Canterbury Corpus (fast mode)
+### Benchmark: Canterbury Corpus
+
+CI runs `shrinkr-bench` on every PR and fails if max mode is not smaller than `gzip -9`. Ratio = compressed size / original size, each file on its own; speed on all 11 files joined (2.8 MB), best of 3. Shrinkr runs in the benchmark process; the other tools run as programs, so their time includes a process start.
+
+| Compressor | Total bytes | Ratio | vs `gzip -9` | Compress MB/s | Decompress MB/s |
+|---|---:|---:|---:|---:|---:|
+| gzip -9 | 727,952 | 25.90 % | +0.00 % | 7.9 | 251.6 |
+| zopfli | 669,501 | 23.82 % | -8.03 % | 0.6 | 238.2 |
+| Shrinkr fast (.gz) | 730,858 | 26.00 % | +0.40 % | 34.5 | 389.3 |
+| Shrinkr max (.gz) | 670,415 | 23.85 % | -7.90 % | 3.9 | 404.9 |
+| bzip2 -9 | 542,710 | 19.31 % | -25.45 % | 33.7 | 73.9 |
+| Shrinkr .shr | 535,440 | 19.05 % | -26.45 % | 10.1 | 67.6 |
+| xz -9 | 492,364 | 17.52 % | -32.36 % | 7.4 | 102.4 |
+
+Measured on macOS (Apple gzip 487, bzip2 1.0.8, xz 5.8.4, zopfli 1.0.3).
+
+Shrinkr's `.shr` is behind `bzip2 -9` on the smallest files (`grammar.lsp`, `xargs.1`): its frequency tables cost more bytes there than bzip2's code lengths. Max mode is slow by design, like zopfli; fast mode stays the default.
+
+### Canterbury Corpus (fast mode against `gzip -6`)
 
 | File | Original | `gzip -6` | Shrinkr | Difference |
 |---|---:|---:|---:|---:|
@@ -29,7 +50,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking sk
 | xargs.1 | 4,227 | 1,756 | 1,748 | -0.46 % |
 | **Total** | **2,810,784** | **731,193** | **730,858** | **-0.05 %** |
 
-Measured on macOS with Apple gzip 487 (`scripts/canterbury.sh`); CI runs the same script against GNU gzip on Linux.
+Measured on macOS with Apple gzip 487 (`scripts/canterbury.sh`); CI runs the same script against GNU gzip on Linux and fails above +1 %.
 
 ### CRC-32 speed (MB/s, 64 MB of random bytes)
 
@@ -44,14 +65,16 @@ SIMD does not help here (table lookups do not vectorize), so the extension ships
 ## How it works
 
 ```
-popup.html / popup.ts      compress tab | verify tab, results, download (blob link)
+popup.html / popup.ts      compress tab (fast | max) | verify tab, .gz and .shr results, downloads (blob links)
+        |                  max mode on a file over 2 MiB: hand the file to a tab (IndexedDB), run it there
         | ArrayBuffer (transferred, not copied)
         v
 worker.ts                  loads shrinkr.mjs once
-        |                  compress: feeds the file in 1 MB parts, then checks the result
-        |                  verify: decodes the .gz, SHA-256 of both (Web Crypto)
+        |                  compress: .gz (fast: 1 MB parts; max: whole file) and .shr, then checks both
+        |                  verify: decodes the .gz or .shr, SHA-256 of both (Web Crypto)
         v
-shrinkr.wasm               C++ core: GzipWriter -> Deflater (LZ77 + Huffman), gunzip -> inflate, CRC-32
+shrinkr.wasm               C++ core: Deflater (fast), deflate_max (binary tree + optimal parse),
+                           ShrWriter (SA-IS -> BWT -> MTF -> zero runs -> rANS), inflate, shr reader, CRC-32
 ```
 
 The extension asks for no permissions. Its content security policy is `script-src 'self' 'wasm-unsafe-eval'`: only its own scripts run, and WebAssembly may compile.
@@ -72,7 +95,7 @@ npm ci
 npm run core:build && npm run core:test
 ```
 
-The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS).
+The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS). The benchmark (`npm run bench`) also needs `zopfli`, `bzip2` and `xz` on the path.
 
 ```bash
 npm run wasm:build
@@ -108,19 +131,22 @@ Each browser gets the same code. A feature is switched off in one browser only a
 | Layer | Tool | Command |
 |---|---|---|
 | C++ unit tests and round-trip property tests on random inputs | GoogleTest 1.18 | `npm run core:test` |
-| Differential: system `gunzip` and zlib open our `.gz`; our decoder opens zlib's output at levels 0-9 and every strategy | CTest + zlib (tests only) | `npm run core:test` |
+| Differential: system `gunzip` and zlib open our `.gz` (fast and max mode); our decoder opens zlib's output at levels 0-9 and every strategy | CTest + zlib (tests only) | `npm run core:test` |
 | The same C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer | clang | CI |
-| Fuzzing the decoders, 60 s per PR | libFuzzer + ASan + UBSan | CI |
-| Ratio within 1 % of `gzip -6` on the Canterbury Corpus | `scripts/canterbury.sh` | `npm run bench:canterbury` |
+| Fuzzing the `.gz` and `.shr` readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Ratio within 1 % of `gzip -6` on the Canterbury Corpus (fast mode) | `scripts/canterbury.sh` | `npm run bench:canterbury` |
+| Benchmark against `gzip -9`, zopfli, `bzip2 -9`, `xz -9`; fails unless max mode beats `gzip -9` | `shrinkr-bench` (`bench/`) | `npm run bench` (needs zopfli, bzip2, xz) |
+| SA-IS against a naive suffix sort; the match finder against brute force | GoogleTest | `npm run core:test` |
 | TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
-| End to end: load `dist/chrome`, compress, check, download, gunzip, verify tab | Playwright 1.65 | `npm run e2e` |
+| End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off | Playwright 1.65 | `npm run e2e` |
 | Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |
 
 ## Project layout
 
 ```
 core/            C++23 library (include/, src/, tests/, fuzz/)
-cli/             shrinkr-cli, the native command-line tool
+cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr)
+bench/           shrinkr-bench, the Canterbury benchmark
 wasm/            C interface that the worker calls
 web/src/         popup, worker and helpers (TypeScript)
 web/manifests/   base manifest + one change file per browser
@@ -132,7 +158,7 @@ docs/            PRD, ADRs, learning notes
 
 ## Stack
 
-C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, GoogleTest 1.18, zlib (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
+C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, GoogleTest 1.18, zlib (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions; gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
 
 ## Credits
 

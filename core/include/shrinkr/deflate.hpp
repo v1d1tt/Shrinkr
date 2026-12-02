@@ -17,6 +17,12 @@
 
 namespace shrinkr {
 
+// One LZ77 token: a literal byte (dist = 0) or a match.
+struct LzToken {
+    std::uint16_t litlen;  // literal byte, or match length 3-258
+    std::uint16_t dist;    // 0 for a literal, else 1-32768
+};
+
 struct DeflateStats {
     std::uint32_t stored_blocks = 0;
     std::uint32_t fixed_blocks = 0;
@@ -51,11 +57,6 @@ public:
     static constexpr std::size_t kMaxTokens = 16384;
 
 private:
-    struct Token {
-        std::uint16_t litlen;  // literal byte, or match length 3-258
-        std::uint16_t dist;    // 0 for a literal, else 1-32768
-    };
-
     void compress_until(std::uint64_t end, bool final);
     std::uint32_t longest_match(std::uint64_t pos, std::uint64_t data_end, unsigned prev_len,
                                 std::uint32_t& dist) const;
@@ -63,8 +64,6 @@ private:
     void push_literal(std::uint64_t pos);
     void push_match(std::uint64_t pos, unsigned len, unsigned dist);
     void flush_block(bool final);
-    void write_stored(std::uint64_t start, std::uint64_t end, bool final);
-    bool looks_incompressible(std::uint64_t start, std::uint64_t end) const;
     void slide_window();
     [[nodiscard]] const std::uint8_t* at(std::uint64_t pos) const { return buf_.data() + (pos - base_); }
 
@@ -76,7 +75,7 @@ private:
     std::uint64_t pos_ = 0;          // next position to compress
     std::vector<std::int64_t> head_; // hash -> last position with that hash
     std::vector<std::int64_t> prev_; // position % window -> previous position, same hash
-    std::vector<Token> tokens_;
+    std::vector<LzToken> tokens_;
     std::uint64_t block_start_ = 0;  // first input position of the current block
     std::uint64_t token_end_ = 0;    // position after the last token
     bool finished_ = false;

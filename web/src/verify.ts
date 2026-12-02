@@ -1,30 +1,19 @@
 import type { ShrinkrModule } from "./shrinkr-module.ts";
+import { type BytesResult, runResult } from "./result.ts";
+import { isShr, unshrWithModule } from "./shr.ts";
 
-export type GunzipResult = { ok: true; data: Uint8Array } | { ok: false; error: string };
+export type GunzipResult = BytesResult;
 
 // Decode a .gz with our own inflate (C++ in wasm). `maxOutput` stops a
 // decompression bomb: decoding fails once the output passes it.
 export function gunzipWithModule(mod: ShrinkrModule, gz: Uint8Array, maxOutput: number): GunzipResult {
-  const inPtr = mod._malloc(Math.max(1, gz.length));
-  if (inPtr === 0) return { ok: false, error: "out of memory" };
-  let result = 0;
-  try {
-    mod.HEAPU8.set(gz, inPtr);
-    result = mod._sh_gunzip(inPtr, gz.length, maxOutput);
-    if (result === 0) return { ok: false, error: "out of memory" };
-    if (mod._sh_result_ok(result) !== 1) return { ok: false, error: readCString(mod, mod._sh_result_error(result)) };
-    const ptr = mod._sh_result_ptr(result);
-    return { ok: true, data: mod.HEAPU8.slice(ptr, ptr + mod._sh_result_len(result)) };
-  } finally {
-    if (result !== 0) mod._sh_result_free(result);
-    mod._free(inPtr);
-  }
+  return runResult(mod, gz, (p, n) => mod._sh_gunzip(p, n, maxOutput));
 }
 
-function readCString(mod: ShrinkrModule, ptr: number): string {
-  let end = ptr;
-  while (mod.HEAPU8[end] !== 0) end++;
-  return new TextDecoder().decode(mod.HEAPU8.subarray(ptr, end));
+// Decode a .gz or a .shr file; the format comes from the first bytes, not
+// from the file name.
+export function decodeWithModule(mod: ShrinkrModule, file: Uint8Array, maxOutput: number): BytesResult {
+  return isShr(file) ? unshrWithModule(mod, file, maxOutput) : gunzipWithModule(mod, file, maxOutput);
 }
 
 export async function sha256Hex(data: Uint8Array): Promise<string> {
@@ -42,12 +31,13 @@ export interface VerifyResult {
   originalSha256: string;
 }
 
-// Decode `gz` and compare the result with `original` by SHA-256. The output
+// Decode `gz` (a .gz or a .shr file) and compare the result with
+// `original` by SHA-256. The output
 // limit is the original's size + 1: a longer output cannot match, so the
 // decoder stops early instead of filling memory.
 export async function verifyWithModule(mod: ShrinkrModule, gz: Uint8Array, original: Uint8Array): Promise<VerifyResult> {
   const originalSha256 = await sha256Hex(original);
-  const decoded = gunzipWithModule(mod, gz, original.length + 1);
+  const decoded = decodeWithModule(mod, gz, original.length + 1);
   if (!decoded.ok) {
     const error = decoded.error === "output is larger than the limit" ? "decodes to more bytes than the original" : decoded.error;
     return { match: false, error, decodedSize: 0, originalSize: original.length, originalSha256 };
