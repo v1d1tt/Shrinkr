@@ -2,7 +2,8 @@
 // responsive. Input and output buffers are transferred, not copied.
 import type { ShrinkrFactory, ShrinkrModule } from "./shrinkr-module.ts";
 import type { FromWorker, ToWorker } from "./messages.ts";
-import { gzipWithModule } from "./gzip.ts";
+import { gzipMaxWithModule, gzipWithModule } from "./gzip.ts";
+import { shrWithModule } from "./shr.ts";
 import { verifyWithModule } from "./verify.ts";
 
 let modulePromise: Promise<ShrinkrModule> | undefined;
@@ -18,20 +19,34 @@ function reply(msg: FromWorker, transfer: Transferable[] = []): void {
   self.postMessage(msg, { transfer });
 }
 
+function timed<T>(fn: () => T): { value: T; ms: number } {
+  const start = performance.now();
+  const value = fn();
+  return { value, ms: performance.now() - start };
+}
+
 self.onmessage = async (event: MessageEvent<ToWorker>) => {
   const msg = event.data;
   try {
     const mod = await loadModule();
-    const start = performance.now();
-    if (msg.type === "gzip") {
+    if (msg.type === "compress") {
       const input = new Uint8Array(msg.buf);
-      const result = gzipWithModule(mod, input);
-      const ms = performance.now() - start;
-      const check = await verifyWithModule(mod, result.bytes, input);
-      const out = result.bytes.buffer as ArrayBuffer;
-      reply({ type: "done", id: msg.id, buf: out, crc32: result.crc32, ms, check }, [out]);
+      const gz = timed(() => (msg.mode === "max" ? gzipMaxWithModule(mod, input) : gzipWithModule(mod, input)));
+      const shr = timed(() => shrWithModule(mod, input));
+      const gzBuf = gz.value.bytes.buffer as ArrayBuffer;
+      const shrBuf = shr.value.buffer as ArrayBuffer;
+      reply(
+        {
+          type: "done",
+          id: msg.id,
+          gz: { buf: gzBuf, ms: gz.ms, crc32: gz.value.crc32, check: await verifyWithModule(mod, gz.value.bytes, input) },
+          shr: { buf: shrBuf, ms: shr.ms, check: await verifyWithModule(mod, shr.value, input) },
+        },
+        [gzBuf, shrBuf],
+      );
     } else {
-      const result = await verifyWithModule(mod, new Uint8Array(msg.gz), new Uint8Array(msg.original));
+      const start = performance.now();
+      const result = await verifyWithModule(mod, new Uint8Array(msg.packed), new Uint8Array(msg.original));
       reply({ type: "verified", id: msg.id, result, ms: performance.now() - start });
     }
   } catch (err) {

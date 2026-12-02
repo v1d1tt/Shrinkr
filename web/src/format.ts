@@ -43,8 +43,8 @@ export function describeGzip(bytes: Uint8Array): HeaderFact[] {
   ];
 }
 
-export function outputName(inputName: string): string {
-  return `${inputName}.gz`;
+export function outputName(inputName: string, ext = ".gz"): string {
+  return `${inputName}${ext}`;
 }
 
 function hex(b: number | undefined): string {

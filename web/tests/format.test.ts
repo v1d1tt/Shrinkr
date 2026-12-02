@@ -31,6 +31,7 @@ describe("format helpers", () => {
 
   it("names the output file", () => {
     expect(outputName("notes.txt")).toBe("notes.txt.gz");
+    expect(outputName("notes.txt", ".shr")).toBe("notes.txt.shr");
   });
 });
 

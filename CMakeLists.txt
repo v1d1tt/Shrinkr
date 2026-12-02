@@ -19,6 +19,12 @@ endif()
 add_library(shrinkr_core
   core/src/crc32.cpp
   core/src/deflate.cpp
+  core/src/deflate_block.cpp
+  core/src/deflate_max.cpp
+  core/src/bwt.cpp
+  core/src/rans.cpp
+  core/src/sais.cpp
+  core/src/shr.cpp
   core/src/gzip.cpp
   core/src/huffman.cpp
   core/src/inflate.cpp
@@ -48,7 +54,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1
     -sMAXIMUM_MEMORY=4GB
     -sFILESYSTEM=0
-    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_result_ok,_sh_result_ptr,_sh_result_len,_sh_result_error,_sh_result_free,_sh_crc32,_sh_crc32_bytewise
+    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_gzip_max,_sh_shr,_sh_unshr,_sh_result_ok,_sh_result_ptr,_sh_result_len,_sh_result_error,_sh_result_free,_sh_crc32,_sh_crc32_bytewise
     -sEXPORTED_RUNTIME_METHODS=HEAPU8
   )
   return()
@@ -59,9 +65,14 @@ add_executable(shrinkr-cli cli/main.cpp)
 target_link_libraries(shrinkr-cli PRIVATE shrinkr_core)
 target_compile_options(shrinkr-cli PRIVATE ${SHRINKR_WARNINGS})
 
+# Benchmark against gzip -9, zopfli, bzip2 -9 and xz -9 (bench/bench.cpp).
+add_executable(shrinkr-bench bench/bench.cpp)
+target_link_libraries(shrinkr-bench PRIVATE shrinkr_core)
+target_compile_options(shrinkr-bench PRIVATE ${SHRINKR_WARNINGS})
+
 # Fuzz target for the decoders. With clang's libFuzzer (Linux CI) it is a
 # real fuzzer; elsewhere it links a small random-mutation driver.
-option(SHRINKR_FUZZ "Build the inflate fuzz target" OFF)
+option(SHRINKR_FUZZ "Build the fuzz targets" OFF)
 if(SHRINKR_FUZZ)
   include(CheckCXXSourceCompiles)
   set(CMAKE_REQUIRED_FLAGS -fsanitize=fuzzer)
@@ -69,14 +80,16 @@ if(SHRINKR_FUZZ)
     #include <cstddef>
     extern \"C\" int LLVMFuzzerTestOneInput(const uint8_t*, size_t) { return 0; }" SHRINKR_HAVE_LIBFUZZER)
   unset(CMAKE_REQUIRED_FLAGS)
-  if(SHRINKR_HAVE_LIBFUZZER)
-    add_executable(inflate_fuzz core/fuzz/inflate_fuzz.cpp)
-    target_compile_options(inflate_fuzz PRIVATE -fsanitize=fuzzer)
-    target_link_options(inflate_fuzz PRIVATE -fsanitize=fuzzer)
-  else()
-    add_executable(inflate_fuzz core/fuzz/inflate_fuzz.cpp core/fuzz/standalone_main.cpp)
-  endif()
-  target_link_libraries(inflate_fuzz PRIVATE shrinkr_core)
+  foreach(target inflate_fuzz shr_fuzz)
+    if(SHRINKR_HAVE_LIBFUZZER)
+      add_executable(${target} core/fuzz/${target}.cpp)
+      target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
+      target_link_options(${target} PRIVATE -fsanitize=fuzzer)
+    else()
+      add_executable(${target} core/fuzz/${target}.cpp core/fuzz/standalone_main.cpp)
+    endif()
+    target_link_libraries(${target} PRIVATE shrinkr_core)
+  endforeach()
 endif()
 
 option(SHRINKR_TESTS "Build the GoogleTest suite" ON)
@@ -92,10 +105,13 @@ if(SHRINKR_TESTS)
   enable_testing()
   find_package(ZLIB REQUIRED)  # reference implementation for differential tests only
   add_executable(shrinkr_tests
+    core/tests/bwt_test.cpp
     core/tests/crc32_test.cpp
+    core/tests/deflate_max_test.cpp
     core/tests/gzip_test.cpp
     core/tests/huffman_test.cpp
     core/tests/inflate_test.cpp
+    core/tests/shr_test.cpp
     core/tests/zlib_diff_test.cpp
   )
   target_link_libraries(shrinkr_tests PRIVATE shrinkr_core GTest::gtest_main ZLIB::ZLIB)

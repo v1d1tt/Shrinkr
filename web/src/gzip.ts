@@ -1,4 +1,5 @@
 import type { ShrinkrModule } from "./shrinkr-module.ts";
+import { bytesOrThrow, runResult } from "./result.ts";
 
 export interface GzipResult {
   bytes: Uint8Array;
@@ -48,4 +49,17 @@ function concat(parts: Uint8Array[]): Uint8Array {
     at += p.length;
   }
   return out;
+}
+
+// Max mode: binary-tree match finder, optimal parsing, block splitting. It
+// works on the whole file at once. The output is a standard .gz.
+export function gzipMaxWithModule(mod: ShrinkrModule, input: Uint8Array): GzipResult {
+  const bytes = bytesOrThrow(runResult(mod, input, (p, n) => mod._sh_gzip_max(p, n)));
+  return { bytes, crc32: gzipTrailerCrc(bytes) };
+}
+
+// The CRC-32 in a gzip trailer (the 8 last bytes: CRC-32, then size).
+export function gzipTrailerCrc(gz: Uint8Array): number {
+  const n = gz.length;
+  return (gz[n - 8] | (gz[n - 7] << 8) | (gz[n - 6] << 16) | (gz[n - 5] << 24)) >>> 0;
 }

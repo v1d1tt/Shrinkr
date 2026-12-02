@@ -1,6 +1,9 @@
 // shrinkr-cli: native front end to the core.
 //   shrinkr-cli gzip <input> <output.gz>
+//   shrinkr-cli gzip-max <input> <output.gz>
 //   shrinkr-cli gunzip <input.gz> <output>
+//   shrinkr-cli shr <input> <output.shr>
+//   shrinkr-cli unshr <input.shr> <output>
 //   shrinkr-cli crc-bench [megabytes]
 #include <chrono>
 #include <cstdio>
@@ -11,14 +14,19 @@
 #include <vector>
 
 #include "shrinkr/crc32.hpp"
+#include "shrinkr/deflate_max.hpp"
 #include "shrinkr/gzip.hpp"
 #include "shrinkr/inflate.hpp"
+#include "shrinkr/shr.hpp"
 
 namespace {
 
 int usage() {
     std::cerr << "usage: shrinkr-cli gzip <input> <output.gz>\n"
+                 "       shrinkr-cli gzip-max <input> <output.gz>\n"
                  "       shrinkr-cli gunzip <input.gz> <output>\n"
+                 "       shrinkr-cli shr <input> <output.shr>\n"
+                 "       shrinkr-cli unshr <input.shr> <output>\n"
                  "       shrinkr-cli crc-bench [megabytes]\n";
     return 2;
 }
@@ -45,6 +53,53 @@ int gzip_file(const char* in_path, const char* out_path) {
     writer.finish(chunk);
     out.write(reinterpret_cast<const char*>(chunk.data()), static_cast<std::streamsize>(chunk.size()));
     return out ? 0 : 1;
+}
+
+std::vector<std::uint8_t> read_file(const char* path, bool& ok) {
+    std::ifstream in(path, std::ios::binary);
+    ok = static_cast<bool>(in);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+bool write_file(const char* path, std::span<const std::uint8_t> bytes) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(out);
+}
+
+int gzip_max_file(const char* in_path, const char* out_path) {
+    bool ok = false;
+    const auto data = read_file(in_path, ok);
+    if (!ok) {
+        std::cerr << "cannot open " << in_path << "\n";
+        return 1;
+    }
+    return write_file(out_path, shrinkr::gzip_compress_max(data)) ? 0 : 1;
+}
+
+int shr_file(const char* in_path, const char* out_path) {
+    bool ok = false;
+    const auto data = read_file(in_path, ok);
+    if (!ok) {
+        std::cerr << "cannot open " << in_path << "\n";
+        return 1;
+    }
+    return write_file(out_path, shrinkr::shr_compress(data)) ? 0 : 1;
+}
+
+int unshr_file(const char* in_path, const char* out_path) {
+    bool ok = false;
+    const auto data = read_file(in_path, ok);
+    if (!ok) {
+        std::cerr << "cannot open " << in_path << "\n";
+        return 1;
+    }
+    const auto r = shrinkr::shr_decompress(data, std::size_t{1} << 32);
+    if (!r.ok) {
+        std::cerr << "unshr failed: " << r.error << "\n";
+        return 1;
+    }
+    return write_file(out_path, r.data) ? 0 : 1;
 }
 
 int gunzip_file(const char* in_path, const char* out_path) {
@@ -93,6 +148,9 @@ int main(int argc, char** argv) {
     if (argc != 4) return usage();
     const std::string_view cmd = argv[1];
     if (cmd == "gzip") return gzip_file(argv[2], argv[3]);
+    if (cmd == "gzip-max") return gzip_max_file(argv[2], argv[3]);
+    if (cmd == "shr") return shr_file(argv[2], argv[3]);
+    if (cmd == "unshr") return unshr_file(argv[2], argv[3]);
     if (cmd == "gunzip") return gunzip_file(argv[2], argv[3]);
     return usage();
 }
