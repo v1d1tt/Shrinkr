@@ -14,26 +14,62 @@
       <button type="button" id="open-tab" class="small">open in tab ↗</button>
     </header>
 
-    <label class="drop" id="drop">
-      <input type="file" id="file" class="visually-hidden">
-      <span id="drop-hint">Drop a file here or click to pick one.</span>
-      <span id="file-line" class="file-line" hidden><strong id="file-name"></strong> <span id="file-size"></span></span>
-      <span id="again-hint" class="again-hint" hidden>Drop or click to pick another file.</span>
-    </label>
+    <nav class="tabs" role="tablist" aria-label="Mode">
+      <button type="button" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true">compress</button>
+      <button type="button" role="tab" id="tab-verify" aria-controls="panel-verify" aria-selected="false" tabindex="-1">verify</button>
+    </nav>
 
-    <section id="result" class="result" hidden aria-labelledby="result-title">
-      <h2 id="result-title" class="visually-hidden">Result</h2>
-      <p class="hex" id="hex" aria-label="First bytes of the output"></p>
-      <dl class="facts" id="header-facts"></dl>
-      <dl class="facts" id="size-facts"></dl>
+    <section id="panel-compress" role="tabpanel" aria-labelledby="tab-compress">
+      <label class="drop" id="drop">
+        <input type="file" id="file" class="visually-hidden">
+        <span id="drop-hint">Drop a file here or click to pick one.</span>
+        <span id="file-line" class="file-line" hidden><strong id="file-name"></strong> <span id="file-size"></span></span>
+        <span id="again-hint" class="again-hint" hidden>Drop or click to pick another file.</span>
+      </label>
+
+      <section id="result" class="result" hidden aria-labelledby="result-title">
+        <h2 id="result-title" class="visually-hidden">Result</h2>
+        <p class="hex" id="hex" aria-label="First bytes of the output"></p>
+        <dl class="facts" id="header-facts"></dl>
+        <dl class="facts" id="size-facts"></dl>
+        <div class="verdict" id="check-verdict"><b></b> <span></span></div>
+        <p class="hash" id="check-hash"></p>
+      </section>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+
+      <div class="actions">
+        <button type="button" id="compress" class="ghost" disabled>compress</button>
+        <a id="download" class="button solid" aria-disabled="true">download .gz</a>
+      </div>
     </section>
 
-    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" hidden>
+      <label class="drop" id="drop-gz">
+        <input type="file" id="file-gz" class="visually-hidden">
+        <small>.gz file</small>
+        <span class="drop-value" id="gz-line">Drop or click to pick the compressed file.</span>
+      </label>
+      <label class="drop" id="drop-original">
+        <input type="file" id="file-original" class="visually-hidden">
+        <small>original</small>
+        <span class="drop-value" id="original-line">Drop or click to pick the original file.</span>
+      </label>
 
-    <div class="actions">
-      <button type="button" id="compress" class="ghost" disabled>compress</button>
-      <a id="download" class="button solid" aria-disabled="true">download .gz</a>
-    </div>
+      <section id="verify-result" class="result" hidden aria-labelledby="verify-title">
+        <h2 id="verify-title" class="visually-hidden">Verify result</h2>
+        <div class="verdict" id="verify-verdict"><b></b> <span></span></div>
+        <dl class="facts" id="verify-facts"></dl>
+        <p class="hash" id="verify-hash-decoded"></p>
+        <p class="hash" id="verify-hash-original"></p>
+      </section>
+
+      <p id="verify-status" class="status" role="status" aria-live="polite"></p>
+
+      <div class="actions">
+        <button type="button" id="verify" class="button solid" disabled>verify</button>
+      </div>
+    </section>
   </main>
 </body>
 </html>

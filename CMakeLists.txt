@@ -9,15 +9,33 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Strict warnings for our own code only (not for GoogleTest).
 set(SHRINKR_WARNINGS -Wall -Wextra -Wpedantic -Wconversion -Werror)
 
+option(SHRINKR_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(SHRINKR_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
 # The core library: every algorithm lives here.
 add_library(shrinkr_core
   core/src/crc32.cpp
+  core/src/deflate.cpp
   core/src/gzip.cpp
+  core/src/huffman.cpp
+  core/src/inflate.cpp
 )
 target_include_directories(shrinkr_core PUBLIC core/include)
 target_compile_options(shrinkr_core PRIVATE ${SHRINKR_WARNINGS})
 
 if(EMSCRIPTEN)
+  # The decoder reports bad input with C++ exceptions. Emscripten turns them
+  # off by default (a throw aborts the module), so use native wasm
+  # exceptions, at compile and at link time.
+  target_compile_options(shrinkr_core PUBLIC -fwasm-exceptions)
+  target_link_options(shrinkr_core PUBLIC -fwasm-exceptions)
+  option(SHRINKR_WASM_SIMD "Compile with WebAssembly SIMD (-msimd128)" OFF)
+  if(SHRINKR_WASM_SIMD)
+    target_compile_options(shrinkr_core PRIVATE -msimd128)
+  endif()
   # Browser build: shrinkr.mjs (ES module factory) + shrinkr.wasm.
   add_executable(shrinkr_wasm wasm/bindings.cpp)
   target_link_libraries(shrinkr_wasm PRIVATE shrinkr_core)
@@ -28,8 +46,9 @@ if(EMSCRIPTEN)
     -sEXPORT_ES6=1
     -sENVIRONMENT=worker,node
     -sALLOW_MEMORY_GROWTH=1
+    -sMAXIMUM_MEMORY=4GB
     -sFILESYSTEM=0
-    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy
+    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_result_ok,_sh_result_ptr,_sh_result_len,_sh_result_error,_sh_result_free,_sh_crc32,_sh_crc32_bytewise
     -sEXPORTED_RUNTIME_METHODS=HEAPU8
   )
   return()
@@ -39,6 +58,26 @@ endif()
 add_executable(shrinkr-cli cli/main.cpp)
 target_link_libraries(shrinkr-cli PRIVATE shrinkr_core)
 target_compile_options(shrinkr-cli PRIVATE ${SHRINKR_WARNINGS})
+
+# Fuzz target for the decoders. With clang's libFuzzer (Linux CI) it is a
+# real fuzzer; elsewhere it links a small random-mutation driver.
+option(SHRINKR_FUZZ "Build the inflate fuzz target" OFF)
+if(SHRINKR_FUZZ)
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_FLAGS -fsanitize=fuzzer)
+  check_cxx_source_compiles("#include <cstdint>
+    #include <cstddef>
+    extern \"C\" int LLVMFuzzerTestOneInput(const uint8_t*, size_t) { return 0; }" SHRINKR_HAVE_LIBFUZZER)
+  unset(CMAKE_REQUIRED_FLAGS)
+  if(SHRINKR_HAVE_LIBFUZZER)
+    add_executable(inflate_fuzz core/fuzz/inflate_fuzz.cpp)
+    target_compile_options(inflate_fuzz PRIVATE -fsanitize=fuzzer)
+    target_link_options(inflate_fuzz PRIVATE -fsanitize=fuzzer)
+  else()
+    add_executable(inflate_fuzz core/fuzz/inflate_fuzz.cpp core/fuzz/standalone_main.cpp)
+  endif()
+  target_link_libraries(inflate_fuzz PRIVATE shrinkr_core)
+endif()
 
 option(SHRINKR_TESTS "Build the GoogleTest suite" ON)
 if(SHRINKR_TESTS)
@@ -51,11 +90,15 @@ if(SHRINKR_TESTS)
   FetchContent_MakeAvailable(googletest)
 
   enable_testing()
+  find_package(ZLIB REQUIRED)  # reference implementation for differential tests only
   add_executable(shrinkr_tests
     core/tests/crc32_test.cpp
     core/tests/gzip_test.cpp
+    core/tests/huffman_test.cpp
+    core/tests/inflate_test.cpp
+    core/tests/zlib_diff_test.cpp
   )
-  target_link_libraries(shrinkr_tests PRIVATE shrinkr_core GTest::gtest_main)
+  target_link_libraries(shrinkr_tests PRIVATE shrinkr_core GTest::gtest_main ZLIB::ZLIB)
   target_compile_options(shrinkr_tests PRIVATE ${SHRINKR_WARNINGS})
   include(GoogleTest)
   gtest_discover_tests(shrinkr_tests)

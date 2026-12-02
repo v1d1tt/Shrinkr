@@ -38,6 +38,11 @@ describe("gzipWithModule (C++ core in wasm)", () => {
     expect(crc32).toBe(0xcbf43926);
   });
 
+  it("compresses text (real DEFLATE, not stored)", () => {
+    const text = new TextEncoder().encode("Shrinkr compresses text. ".repeat(4000));
+    expect(gzipWithModule(mod, text).bytes.length).toBeLessThan(text.length / 20);
+  });
+
   it("gives the same bytes whatever the part size", () => {
     const input = randomBytes(150_000, 9);
     expect(gzipWithModule(mod, input, 777).bytes).toEqual(gzipWithModule(mod, input, 1 << 20).bytes);

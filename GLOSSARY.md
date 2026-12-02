@@ -19,3 +19,8 @@ Terms as Shrinkr uses them.
 | Differential test | Check our output with another trusted tool (for example `gunzip` or `flac -t`). |
 | Stored block | A DEFLATE block that holds bytes without compression (block type 00, at most 65 535 bytes). Slice 1 writes only these. |
 | Feature flag | A per-browser switch in `web/flags/<browser>.json`, written into that browser's build. Used only after a feature was tried in that browser and failed. |
+| Match | A repeat of earlier bytes, written as (length 3-258, distance 1-32 768) instead of the bytes. |
+| Hash chain | For each 3-byte prefix, a linked list of earlier positions with that prefix; the match finder walks it. |
+| Lazy matching | Before taking a match at position i, look at i + 1; if the match there is longer, write a literal and take that one. |
+| Block type | A DEFLATE block is stored (00), fixed Huffman (01) or dynamic Huffman (10). The encoder writes the smallest. |
+| Check after compress | The automatic Verify of each new `.gz` against the file it came from, right after compress. |

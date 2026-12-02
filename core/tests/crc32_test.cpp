@@ -3,7 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <string_view>
-#include <vector>
+
+#include "test_data.hpp"
 
 namespace {
 
@@ -13,20 +14,31 @@ std::span<const std::uint8_t> bytes(std::string_view s) {
 
 TEST(Crc32, EmptyInputIsZero) {
     EXPECT_EQ(shrinkr::crc32({}), 0x00000000u);
+    EXPECT_EQ(shrinkr::crc32_bytewise({}), 0x00000000u);
 }
 
 TEST(Crc32, StandardCheckValue) {
     // The CRC-32 "check" value from the catalogue of CRC parameters.
     EXPECT_EQ(shrinkr::crc32(bytes("123456789")), 0xCBF43926u);
+    EXPECT_EQ(shrinkr::crc32_bytewise(bytes("123456789")), 0xCBF43926u);
 }
 
 TEST(Crc32, KnownSentence) {
     EXPECT_EQ(shrinkr::crc32(bytes("The quick brown fox jumps over the lazy dog")), 0x414FA339u);
 }
 
+TEST(Crc32, SlicingBy8EqualsByteTableForEveryLengthAndOffset) {
+    const auto data = testdata::random_bytes(300, 5);
+    for (std::size_t off = 0; off < 9; ++off) {
+        for (std::size_t len = 0; off + len <= data.size(); len += 7) {
+            const auto part = std::span(data).subspan(off, len);
+            ASSERT_EQ(shrinkr::crc32(part), shrinkr::crc32_bytewise(part)) << off << " " << len;
+        }
+    }
+}
+
 TEST(Crc32, PartsGiveTheSameValueAsOneCall) {
-    std::vector<std::uint8_t> data(10000);
-    for (std::size_t i = 0; i < data.size(); ++i) data[i] = static_cast<std::uint8_t>(i * 31 + 7);
+    const auto data = testdata::random_bytes(10000, 6);
     shrinkr::Crc32 c;
     std::span<const std::uint8_t> rest(data);
     for (std::size_t part = 1; !rest.empty(); part = part * 3 + 1) {

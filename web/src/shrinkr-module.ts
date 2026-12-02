@@ -12,6 +12,14 @@ export interface ShrinkrModule {
   _sh_gzip_out_clear(handle: number): void;
   _sh_gzip_crc(handle: number): number;
   _sh_gzip_destroy(handle: number): void;
+  _sh_gunzip(ptr: number, len: number, maxOutput: number): number;
+  _sh_result_ok(result: number): number;
+  _sh_result_ptr(result: number): number;
+  _sh_result_len(result: number): number;
+  _sh_result_error(result: number): number;
+  _sh_result_free(result: number): void;
+  _sh_crc32(ptr: number, len: number): number;
+  _sh_crc32_bytewise(ptr: number, len: number): number;
 }
 
 export type ShrinkrFactory = (options?: object) => Promise<ShrinkrModule>;

@@ -1,60 +1,36 @@
+// Round-trip property tests for our compressor and decoder.
 #include "shrinkr/gzip.hpp"
+#include "shrinkr/inflate.hpp"
 
 #include <gtest/gtest.h>
 
 #include <random>
-#include <stdexcept>
-#include <vector>
+
+#include "test_data.hpp"
 
 namespace {
 
-using Bytes = std::vector<std::uint8_t>;
+using testdata::Bytes;
+constexpr std::size_t kLimit = std::size_t{1} << 30;
 
-std::uint32_t le32(const Bytes& b, std::size_t at) {
-    return static_cast<std::uint32_t>(b[at]) | (static_cast<std::uint32_t>(b[at + 1]) << 8) |
-           (static_cast<std::uint32_t>(b[at + 2]) << 16) | (static_cast<std::uint32_t>(b[at + 3]) << 24);
+Bytes roundtrip(const Bytes& in) {
+    const auto gz = shrinkr::gzip_compress(in);
+    const auto r = shrinkr::gunzip(gz, kLimit);
+    EXPECT_TRUE(r.ok) << r.error;
+    return r.data;
 }
 
-// Test-only reader for gzip files made of stored blocks. It checks every
-// field and throws on any error. Slice 2 replaces it with the real inflate.
-Bytes read_stored_gzip(const Bytes& gz, std::size_t* blocks = nullptr) {
-    if (gz.size() < 18) throw std::runtime_error("too short");
-    if (gz[0] != 0x1f || gz[1] != 0x8b || gz[2] != 0x08 || gz[3] != 0x00)
-        throw std::runtime_error("bad header");
-    std::size_t pos = 10;
-    Bytes out;
-    std::size_t count = 0;
-    for (bool final_block = false; !final_block;) {
-        if (pos + 5 > gz.size()) throw std::runtime_error("truncated block header");
-        const std::uint8_t h = gz[pos];
-        if ((h & 0x06) != 0) throw std::runtime_error("not a stored block");
-        final_block = (h & 0x01) != 0;
-        const unsigned len = static_cast<unsigned>(gz[pos + 1] | (gz[pos + 2] << 8));
-        const unsigned nlen = static_cast<unsigned>(gz[pos + 3] | (gz[pos + 4] << 8));
-        if ((len ^ 0xFFFFu) != nlen) throw std::runtime_error("LEN/NLEN mismatch");
-        pos += 5;
-        if (pos + len > gz.size()) throw std::runtime_error("truncated block");
-        out.insert(out.end(), gz.begin() + static_cast<std::ptrdiff_t>(pos),
-                   gz.begin() + static_cast<std::ptrdiff_t>(pos + len));
-        pos += len;
-        ++count;
+Bytes make(int kind, std::size_t n, unsigned seed) {
+    switch (kind) {
+        case 0: return testdata::random_bytes(n, seed);
+        case 1: return testdata::small_alphabet(n, seed);
+        case 2: return testdata::words(n, seed);
+        default: return testdata::runs_and_repeats(n, seed);
     }
-    if (pos + 8 != gz.size()) throw std::runtime_error("bad trailer length");
-    if (le32(gz, pos) != shrinkr::crc32(out)) throw std::runtime_error("CRC mismatch");
-    if (le32(gz, pos + 4) != static_cast<std::uint32_t>(out.size())) throw std::runtime_error("ISIZE mismatch");
-    if (blocks) *blocks = count;
-    return out;
 }
 
-Bytes random_bytes(std::size_t n, unsigned seed) {
-    std::mt19937 rng(seed);
-    Bytes b(n);
-    for (auto& x : b) x = static_cast<std::uint8_t>(rng());
-    return b;
-}
-
-TEST(GzipStored, HeaderIsGzipDeflate) {
-    const Bytes gz = shrinkr::gzip_stored(Bytes{'h', 'i'});
+TEST(Gzip, HeaderIsGzipDeflate) {
+    const Bytes gz = shrinkr::gzip_compress(Bytes{'h', 'i'});
     ASSERT_GE(gz.size(), 10u);
     EXPECT_EQ(gz[0], 0x1f);
     EXPECT_EQ(gz[1], 0x8b);
@@ -62,60 +38,97 @@ TEST(GzipStored, HeaderIsGzipDeflate) {
     EXPECT_EQ(gz[9], 0xff);  // OS = unknown
 }
 
-TEST(GzipStored, EmptyInputIsOneEmptyFinalBlock) {
-    const Bytes gz = shrinkr::gzip_stored({});
-    // 10 header + 5 block header + 8 trailer.
-    EXPECT_EQ(gz.size(), 23u);
-    std::size_t blocks = 0;
-    EXPECT_TRUE(read_stored_gzip(gz, &blocks).empty());
-    EXPECT_EQ(blocks, 1u);
+TEST(Gzip, EmptyInput) {
+    EXPECT_TRUE(roundtrip({}).empty());
+    // 10 header + 2 bytes for an empty fixed block + 8 trailer.
+    EXPECT_EQ(shrinkr::gzip_compress({}).size(), 20u);
 }
 
-TEST(GzipStored, RoundTripAtBlockBoundaries) {
-    constexpr std::size_t M = shrinkr::GzipWriter::kMaxStoredBlock;
-    for (std::size_t n : {std::size_t{1}, M - 1, M, M + 1, 2 * M, 3 * M + 17}) {
-        const Bytes in = random_bytes(n, static_cast<unsigned>(n));
-        std::size_t blocks = 0;
-        EXPECT_EQ(read_stored_gzip(shrinkr::gzip_stored(in), &blocks), in) << "n = " << n;
-        EXPECT_EQ(blocks, (n + M - 1) / M) << "n = " << n;
+TEST(Gzip, RoundTripPropertyOnRandomInputs) {
+    std::mt19937 rng(2026);
+    for (int round = 0; round < 120; ++round) {
+        const int kind = round % 4;
+        const std::size_t n = rng() % (round < 100 ? 5000 : 400000);
+        const Bytes in = make(kind, n, rng());
+        ASSERT_EQ(roundtrip(in), in) << "round " << round << " kind " << kind << " n " << n;
     }
 }
 
-TEST(GzipStored, OverheadIsFiveBytesPerBlockPlusEighteen) {
-    const Bytes in = random_bytes(200000, 1);
-    const std::size_t blocks = (in.size() + 65534) / 65535;
-    EXPECT_EQ(shrinkr::gzip_stored(in).size(), in.size() + 18 + 5 * blocks);
+TEST(Gzip, RoundTripAcrossChunksAndWindowSlides) {
+    // More than several 256 KB chunks, so the window slides many times.
+    Bytes in = testdata::words(900000, 1);
+    const Bytes r = testdata::random_bytes(600000, 2);
+    in.insert(in.end(), r.begin(), r.end());
+    const Bytes t = testdata::runs_and_repeats(700000, 3);
+    in.insert(in.end(), t.begin(), t.end());
+    EXPECT_EQ(roundtrip(in), in);
 }
 
-TEST(GzipStored, UsesFullSizeBlocks) {
-    // DEFLATE allows 65 535 bytes per stored block (16-bit LEN). Written as
-    // a literal so the test does not trust the constant it checks.
-    std::size_t blocks = 0;
-    const Bytes in = random_bytes(65535, 3);
-    const Bytes gz = shrinkr::gzip_stored(in);
-    EXPECT_EQ(read_stored_gzip(gz, &blocks), in);
-    EXPECT_EQ(blocks, 1u);
-    EXPECT_EQ(gz.size(), 65535u + 23u);
-}
-
-TEST(GzipStored, StreamingInPartsEqualsOneShot) {
-    const Bytes in = random_bytes(300000, 42);
+TEST(Gzip, StreamingInPartsEqualsOneShot) {
+    const Bytes in = testdata::runs_and_repeats(1200000, 42);
     shrinkr::GzipWriter w;
     Bytes out;
     std::span<const std::uint8_t> rest(in);
     std::mt19937 rng(7);
     while (!rest.empty()) {
-        const std::size_t n = std::min<std::size_t>(rng() % 90000, rest.size());
+        const std::size_t n = std::min<std::size_t>(rng() % 200000, rest.size());
         w.update(rest.first(n), out);
         rest = rest.subspan(n);
     }
     w.finish(out);
-    EXPECT_EQ(out, shrinkr::gzip_stored(in));
+    EXPECT_EQ(out, shrinkr::gzip_compress(in));
     EXPECT_EQ(w.crc(), shrinkr::crc32(in));
     EXPECT_EQ(w.input_size(), in.size());
 }
 
-TEST(GzipStored, UseAfterFinishThrows) {
+TEST(Gzip, TextCompressesWithDynamicBlocks) {
+    const Bytes in = testdata::words(200000, 9);
+    shrinkr::GzipWriter w;
+    Bytes out;
+    w.update(in, out);
+    w.finish(out);
+    EXPECT_LT(out.size(), in.size() / 4);
+    EXPECT_GT(w.stats().dynamic_blocks, 0u);
+}
+
+TEST(Gzip, RandomDataIsStoredAndBarelyGrows) {
+    const Bytes in = testdata::random_bytes(1000000, 10);
+    shrinkr::GzipWriter w;
+    Bytes out;
+    w.update(in, out);
+    w.finish(out);
+    EXPECT_LE(out.size(), in.size() + in.size() / 1000 + 64);
+    EXPECT_GT(w.stats().stored_blocks, 0u);
+    EXPECT_GT(w.stats().entropy_skips, 0u);  // the match search was skipped
+    EXPECT_EQ(roundtrip(in), in);
+}
+
+TEST(Gzip, SmallRandomDataIsStoredByTheBlockCostChoice) {
+    // Too small for the entropy check: only the per-block cost comparison
+    // can pick a stored block here.
+    const Bytes in = testdata::random_bytes(20000, 12);
+    shrinkr::GzipWriter w;
+    Bytes out;
+    w.update(in, out);
+    w.finish(out);
+    EXPECT_EQ(w.stats().entropy_skips, 0u);
+    EXPECT_GT(w.stats().stored_blocks, 0u);
+    // 20 000 literals = 2 blocks (16 384 tokens each at most): 5 bytes of
+    // stored-block header per block, plus the 18-byte gzip frame.
+    EXPECT_EQ(w.stats().stored_blocks, 2u);
+    EXPECT_EQ(out.size(), in.size() + 18 + 2 * 5);
+}
+
+TEST(Gzip, LongestMatchesAndFarDistances) {
+    // 258-byte matches, and a match exactly 32768 bytes back.
+    Bytes in = testdata::random_bytes(32768, 4);
+    in.insert(in.end(), in.begin(), in.begin() + 3000);
+    in.insert(in.end(), 5000, 'z');
+    EXPECT_EQ(roundtrip(in), in);
+    EXPECT_LT(shrinkr::gzip_compress(in).size(), in.size() - 7000);
+}
+
+TEST(Gzip, UseAfterFinishThrows) {
     shrinkr::GzipWriter w;
     Bytes out;
     w.finish(out);

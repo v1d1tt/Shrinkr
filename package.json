@@ -12,7 +12,10 @@
     "build": "node scripts/build.ts",
     "test": "vitest run",
     "e2e": "playwright test",
-    "lint:firefox": "web-ext lint --source-dir dist/firefox"
+    "lint:firefox": "web-ext lint --source-dir dist/firefox",
+    "wasm:build:simd": "emcmake cmake -S . -B build-wasm-simd -DCMAKE_BUILD_TYPE=Release -DSHRINKR_WASM_SIMD=ON && cmake --build build-wasm-simd -j",
+    "bench:crc": "node scripts/crc-bench.mjs",
+    "bench:canterbury": "scripts/canterbury.sh build/shrinkr-cli"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "5.3.0",
