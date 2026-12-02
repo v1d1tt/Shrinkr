@@ -1,6 +1,6 @@
 # Build output (never committed: binaries, wasm, ZIPs)
 build/
-build-wasm/
+build-*/
 dist/
 *.wasm
 *.crx
@@ -10,3 +10,4 @@ test-results/
 playwright-report/
 .local/
 .DS_Store
+.cache/

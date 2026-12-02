@@ -80,6 +80,37 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
 .file-line span { color: var(--muted); font-family: var(--mono); }
 .again-hint { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 
+.tabs { display: flex; border-bottom: 1px solid var(--rule); }
+.tabs [role="tab"] {
+  flex: 1;
+  border: 0;
+  padding: 7px 0;
+  font-weight: 400;
+  color: var(--muted);
+}
+.tabs [role="tab"][aria-selected="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--rust); }
+.tabs [role="tab"]:focus-visible { outline-offset: -4px; }
+
+.drop small {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font: 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.drop-value strong { font-family: var(--mono); font-weight: 600; word-break: break-all; }
+.drop-value span { color: var(--muted); font-family: var(--mono); }
+#panel-verify .drop + .drop { margin-top: -4px; }
+
+.verdict { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 6px; }
+.verdict b { font: 600 22px var(--mono); letter-spacing: 0.04em; color: var(--rust); }
+.verdict span { font-size: 13px; color: var(--muted); }
+.verdict.bad b { color: var(--ink); text-decoration: underline wavy var(--rust); text-underline-offset: 4px; }
+
+.hash { margin: 0 0 8px; font: 11px/1.5 var(--mono); color: var(--muted); word-break: break-all; }
+.hash b { color: var(--ink); font-weight: 600; }
+
 .result { margin: 0 14px; }
 .hex { margin: 0 0 6px; font: 12px/1.6 var(--mono); color: var(--muted); word-spacing: 0.1em; }
 .hex b { color: var(--rust); font-weight: 600; }

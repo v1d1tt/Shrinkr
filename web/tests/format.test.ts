@@ -56,3 +56,14 @@ describe("describeGzip", () => {
     ]);
   });
 });
+
+import { verdict } from "../src/format.ts";
+
+describe("verdict", () => {
+  it("names a match, a difference and a decode error", () => {
+    expect(verdict({ match: true })).toEqual({ word: "MATCH", detail: "the bytes are identical" });
+    expect(verdict({ match: true }, true).detail).toBe("decoded result equals the original");
+    expect(verdict({ match: false })).toEqual({ word: "NO MATCH", detail: "the decoded bytes differ from the original" });
+    expect(verdict({ match: false, error: "CRC-32 does not match" }).detail).toBe("cannot decode: CRC-32 does not match");
+  });
+});

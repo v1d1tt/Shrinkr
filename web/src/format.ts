@@ -50,3 +50,16 @@ export function outputName(inputName: string): string {
 function hex(b: number | undefined): string {
   return (b ?? 0).toString(16).padStart(2, "0");
 }
+
+export interface Verdict {
+  word: string;
+  detail: string;
+}
+
+// The verdict line for a verify result. `selfCheck` = the check right after
+// compress (Shrinkr's own output against the picked file).
+export function verdict(r: { match: boolean; error?: string }, selfCheck = false): Verdict {
+  if (r.error) return { word: "NO MATCH", detail: `cannot decode: ${r.error}` };
+  if (!r.match) return { word: "NO MATCH", detail: "the decoded bytes differ from the original" };
+  return { word: "MATCH", detail: selfCheck ? "decoded result equals the original" : "the bytes are identical" };
+}
