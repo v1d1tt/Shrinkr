@@ -9,8 +9,22 @@ namespace testdata {
 
 using Bytes = std::vector<std::uint8_t>;
 
+// std::mt19937 always makes 32-bit values, but its result_type is
+// uint_fast32_t: 32 bits on macOS, 64 bits (unsigned long) on Linux. Giving
+// it to an unsigned int then narrows on Linux only, which -Wconversion
+// -Werror rejects. This wrapper returns std::uint32_t on every platform;
+// the values are the same as std::mt19937's.
+class Rng {
+public:
+    explicit Rng(std::uint32_t seed) : gen_(seed) {}
+    std::uint32_t operator()() { return static_cast<std::uint32_t>(gen_()); }
+
+private:
+    std::mt19937 gen_;
+};
+
 inline Bytes random_bytes(std::size_t n, unsigned seed) {
-    std::mt19937 rng(seed);
+    Rng rng(seed);
     Bytes b(n);
     for (auto& x : b) x = static_cast<std::uint8_t>(rng());
     return b;
@@ -18,7 +32,7 @@ inline Bytes random_bytes(std::size_t n, unsigned seed) {
 
 // Few distinct bytes: compresses with Huffman, few long matches.
 inline Bytes small_alphabet(std::size_t n, unsigned seed, unsigned alphabet = 4) {
-    std::mt19937 rng(seed);
+    Rng rng(seed);
     Bytes b(n);
     for (auto& x : b) x = static_cast<std::uint8_t>('a' + rng() % alphabet);
     return b;
@@ -29,7 +43,7 @@ inline Bytes words(std::size_t n, unsigned seed) {
     static const char* kWords[] = {"the ",   "quick ", "brown ", "fox ",   "jumps ", "over ",  "lazy ",
                                    "dog ",   "and ",   "then ",  "runs ",  "far ",   "away ",  "from ",
                                    "home. ", "Shrinkr ", "packs ", "bytes ", "into ",  "gzip\n"};
-    std::mt19937 rng(seed);
+    Rng rng(seed);
     std::string s;
     while (s.size() < n) s += kWords[rng() % 20];
     s.resize(n);
@@ -38,7 +52,7 @@ inline Bytes words(std::size_t n, unsigned seed) {
 
 // Long runs and repeats at many distances, incl. the 32 KB window edge.
 inline Bytes runs_and_repeats(std::size_t n, unsigned seed) {
-    std::mt19937 rng(seed);
+    Rng rng(seed);
     Bytes b;
     b.reserve(n);
     while (b.size() < n) {

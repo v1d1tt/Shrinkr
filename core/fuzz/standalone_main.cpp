@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     std::size_t runs = 0;
     while (std::chrono::steady_clock::now() < stop) {
         auto d = seeds[rng() % seeds.size()];
-        const unsigned edits = 1 + rng() % 8;
+        const auto edits = static_cast<unsigned>(1 + rng() % 8);
         for (unsigned e = 0; e < edits && !d.empty(); ++e) {
             const std::size_t at = rng() % d.size();
             switch (rng() % 4) {

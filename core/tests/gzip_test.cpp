@@ -45,7 +45,7 @@ TEST(Gzip, EmptyInput) {
 }
 
 TEST(Gzip, RoundTripPropertyOnRandomInputs) {
-    std::mt19937 rng(2026);
+    testdata::Rng rng(2026);
     for (int round = 0; round < 120; ++round) {
         const int kind = round % 4;
         const std::size_t n = rng() % (round < 100 ? 5000 : 400000);
@@ -69,7 +69,7 @@ TEST(Gzip, StreamingInPartsEqualsOneShot) {
     shrinkr::GzipWriter w;
     Bytes out;
     std::span<const std::uint8_t> rest(in);
-    std::mt19937 rng(7);
+    testdata::Rng rng(7);
     while (!rest.empty()) {
         const std::size_t n = std::min<std::size_t>(rng() % 200000, rest.size());
         w.update(rest.first(n), out);

@@ -5,6 +5,8 @@
 #include <queue>
 #include <random>
 
+#include "test_data.hpp"
+
 namespace {
 
 using shrinkr::canonical_codes;
@@ -72,7 +74,7 @@ TEST(PackageMerge, FibonacciWeightsRespectTheLimit) {
 }
 
 TEST(PackageMerge, MatchesHuffmanWhenTheLimitDoesNotBind) {
-    std::mt19937 rng(11);
+    testdata::Rng rng(11);
     for (int round = 0; round < 200; ++round) {
         std::vector<std::uint32_t> f(2 + rng() % 40);
         for (auto& x : f) x = (rng() % 4 == 0) ? 0 : 1 + rng() % 1000;
