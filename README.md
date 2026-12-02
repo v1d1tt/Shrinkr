@@ -8,7 +8,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking sk
 
 - **Compress, two results side by side:** every file becomes a standard `.gz` and a `.shr` (my own format), and the page shows both with their size, ratio, time and check.
 - **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
-- **`.gz`, max mode:** a binary-tree match finder, optimal parsing as a shortest path with 5 cost-model passes, and block splitting. 7.9 % smaller than `gzip -9` on the Canterbury Corpus, within 0.2 % of zopfli, and still a normal `.gz`.
+- **`.gz`, max mode:** a binary-tree match finder, optimal parsing as a shortest path with 5 cost-model passes, and block splitting. 8.2 % smaller than `gzip -9` on the Canterbury Corpus, within 0.2 % of zopfli, and still a normal `.gz`.
 - **`.shr`:** SA-IS suffix array (linear time), Burrows-Wheeler transform, move-to-front, zero-run coding and rANS with up to 16 frequency tables per block; a CRC-32 per block ([format](docs/adr/0004-shr-file-format.md)). Smaller than `bzip2 -9` in total.
 - **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any file against any original, including `.gz` files made by other tools.
 - **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed).
@@ -21,15 +21,15 @@ CI runs `shrinkr-bench` on every PR and fails if max mode is not smaller than `g
 
 | Compressor | Total bytes | Ratio | vs `gzip -9` | Compress MB/s | Decompress MB/s |
 |---|---:|---:|---:|---:|---:|
-| gzip -9 | 727,952 | 25.90 % | +0.00 % | 7.9 | 251.6 |
-| zopfli | 669,501 | 23.82 % | -8.03 % | 0.6 | 238.2 |
-| Shrinkr fast (.gz) | 730,858 | 26.00 % | +0.40 % | 34.5 | 389.3 |
-| Shrinkr max (.gz) | 670,415 | 23.85 % | -7.90 % | 3.9 | 404.9 |
-| bzip2 -9 | 542,710 | 19.31 % | -25.45 % | 33.7 | 73.9 |
-| Shrinkr .shr | 535,440 | 19.05 % | -26.45 % | 10.1 | 67.6 |
-| xz -9 | 492,364 | 17.52 % | -32.36 % | 7.4 | 102.4 |
+| gzip -9 | 730,625 | 25.99 % | +0.00 % | 5.4 | 146.8 |
+| zopfli | 669,501 | 23.82 % | -8.37 % | 0.3 | 148.9 |
+| Shrinkr fast (.gz) | 730,858 | 26.00 % | +0.03 % | 19.8 | 237.3 |
+| Shrinkr max (.gz) | 670,415 | 23.85 % | -8.24 % | 2.1 | 257.5 |
+| bzip2 -9 | 542,710 | 19.31 % | -25.72 % | 24.6 | 48.1 |
+| Shrinkr .shr | 535,440 | 19.05 % | -26.71 % | 8.4 | 44.7 |
+| xz -9 | 492,276 | 17.51 % | -32.62 % | 3.5 | 90.8 |
 
-Measured on macOS (Apple gzip 487, bzip2 1.0.8, xz 5.8.4, zopfli 1.0.3).
+From CI ([run 46882141281](https://github.com/v1d1tt/Shrinkr/actions/runs/46882141281), ubuntu-24.04: GNU gzip 1.12, bzip2 1.0.8, xz 5.4.5, zopfli from Ubuntu). Each run writes the full per-file table to its summary.
 
 Shrinkr's `.shr` is behind `bzip2 -9` on the smallest files (`grammar.lsp`, `xargs.1`): its frequency tables cost more bytes there than bzip2's code lengths. Max mode is slow by design, like zopfli; fast mode stays the default.
 
