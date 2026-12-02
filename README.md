@@ -97,6 +97,8 @@ npm run core:build && npm run core:test
 
 The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS). The benchmark (`npm run bench`) also needs `zopfli`, `bzip2` and `xz` on the path.
 
+On macOS, build with Apple clang (the default). Homebrew GCC 16 builds the code without warnings, but 11 gzip tests then fail: a GCC and Apple linker issue puts wrong bytes in the gzip header (details in [docs/learning/03.md](docs/learning/03.md#gcc-16-on-macos)). GCC on Linux, which CI uses, is not affected.
+
 ```bash
 npm run wasm:build
 ```
