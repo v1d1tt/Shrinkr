@@ -28,6 +28,13 @@ add_library(shrinkr_core
   core/src/gzip.cpp
   core/src/huffman.cpp
   core/src/inflate.cpp
+  core/src/md5.cpp
+  core/src/flac/decoder.cpp
+  core/src/flac/encoder.cpp
+  core/src/flac/lpc.cpp
+  core/src/flac/wav.cpp
+  core/src/mp4/reader.cpp
+  core/src/mp4/writer.cpp
 )
 target_include_directories(shrinkr_core PUBLIC core/include)
 target_compile_options(shrinkr_core PRIVATE ${SHRINKR_WARNINGS})
@@ -43,7 +50,7 @@ if(EMSCRIPTEN)
     target_compile_options(shrinkr_core PRIVATE -msimd128)
   endif()
   # Browser build: shrinkr.mjs (ES module factory) + shrinkr.wasm.
-  add_executable(shrinkr_wasm wasm/bindings.cpp)
+  add_executable(shrinkr_wasm wasm/bindings.cpp wasm/media_bindings.cpp)
   target_link_libraries(shrinkr_wasm PRIVATE shrinkr_core)
   target_compile_options(shrinkr_wasm PRIVATE ${SHRINKR_WARNINGS})
   set_target_properties(shrinkr_wasm PROPERTIES OUTPUT_NAME shrinkr SUFFIX ".mjs")
@@ -61,7 +68,7 @@ if(EMSCRIPTEN)
 endif()
 
 # Native command-line tool (tests, differential checks, later benchmarks).
-add_executable(shrinkr-cli cli/main.cpp)
+add_executable(shrinkr-cli cli/main.cpp cli/media.cpp)
 target_link_libraries(shrinkr-cli PRIVATE shrinkr_core)
 target_compile_options(shrinkr-cli PRIVATE ${SHRINKR_WARNINGS})
 
@@ -80,7 +87,7 @@ if(SHRINKR_FUZZ)
     #include <cstddef>
     extern \"C\" int LLVMFuzzerTestOneInput(const uint8_t*, size_t) { return 0; }" SHRINKR_HAVE_LIBFUZZER)
   unset(CMAKE_REQUIRED_FLAGS)
-  foreach(target inflate_fuzz shr_fuzz)
+  foreach(target inflate_fuzz shr_fuzz flac_fuzz mp4_fuzz)
     if(SHRINKR_HAVE_LIBFUZZER)
       add_executable(${target} core/fuzz/${target}.cpp)
       target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
@@ -113,8 +120,11 @@ if(SHRINKR_TESTS)
     core/tests/inflate_test.cpp
     core/tests/shr_test.cpp
     core/tests/zlib_diff_test.cpp
+    core/tests/flac_test.cpp
+    core/tests/mp4_test.cpp
   )
   target_link_libraries(shrinkr_tests PRIVATE shrinkr_core GTest::gtest_main ZLIB::ZLIB)
+  target_include_directories(shrinkr_tests PRIVATE core/src)  # internal headers (FLAC bit tools)
   target_compile_options(shrinkr_tests PRIVATE ${SHRINKR_WARNINGS})
   include(GoogleTest)
   gtest_discover_tests(shrinkr_tests)
@@ -125,4 +135,19 @@ if(SHRINKR_TESTS)
       -DCLI=$<TARGET_FILE:shrinkr-cli>
       -DWORK=${CMAKE_CURRENT_BINARY_DIR}/difftest
       -P ${CMAKE_CURRENT_SOURCE_DIR}/core/tests/gunzip_diff.cmake)
+
+  # Differential test: the reference flac tool accepts our FLAC, and ours
+  # reads its FLAC.
+  add_test(NAME flac_tool_checks_our_flac
+    COMMAND ${CMAKE_COMMAND}
+      -DCLI=$<TARGET_FILE:shrinkr-cli>
+      -DWORK=${CMAKE_CURRENT_BINARY_DIR}/flacdiff
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/core/tests/flac_diff.cmake)
+
+  # Differential test: FFmpeg decodes our fast-start remux to the same frames.
+  add_test(NAME ffmpeg_checks_our_mp4
+    COMMAND ${CMAKE_COMMAND}
+      -DCLI=$<TARGET_FILE:shrinkr-cli>
+      -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mp4diff
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/core/tests/mp4_diff.cmake)
 endif()

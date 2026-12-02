@@ -15,6 +15,10 @@ describe("mergeManifest", () => {
       c: true,
     });
   });
+
+  it("removes a key whose change value is null", () => {
+    expect(mergeManifest({ a: { x: 1, y: 2 } }, { a: { y: null } })).toEqual({ a: { x: 1 } });
+  });
 });
 
 describe.each(BROWSERS)("%s manifest", (browser) => {
@@ -31,8 +35,14 @@ describe.each(BROWSERS)("%s manifest", (browser) => {
     expect(m.content_security_policy.extension_pages).toMatch(/^script-src 'self' 'wasm-unsafe-eval';/);
   });
 
-  it("opens the popup page", () => {
-    expect(m.action.default_popup).toBe("popup.html");
+  it("opens the popup page, or (Safari) a tab from the background script", () => {
+    if (browser === "safari") {
+      expect(m.action.default_popup).toBeUndefined();
+      expect(m.background).toEqual({ service_worker: "background.js" });
+    } else {
+      expect(m.action.default_popup).toBe("popup.html");
+      expect(m.background).toBeUndefined();
+    }
   });
 });
 
@@ -59,5 +69,11 @@ describe("feature flags", () => {
 
   it("only Safari always opens the tab (its popup cannot download)", () => {
     expect(BROWSERS.filter((b) => flagsFor(b).alwaysTab)).toEqual(["safari"]);
+  });
+
+  // A tab-only build must have no popup. A popup that moves itself to a tab
+  // left both open in Safari (window.close() does not close Safari popups).
+  it("alwaysTab is set exactly when the manifest has no popup", () => {
+    for (const b of BROWSERS) expect(flagsFor(b).alwaysTab).toBe(manifestFor(b).action.default_popup === undefined);
   });
 });

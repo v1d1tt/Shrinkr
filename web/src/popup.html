@@ -17,6 +17,7 @@
     <nav class="tabs" role="tablist" aria-label="Mode">
       <button type="button" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true">compress</button>
       <button type="button" role="tab" id="tab-verify" aria-controls="panel-verify" aria-selected="false" tabindex="-1">verify</button>
+      <button type="button" role="tab" id="tab-media" aria-controls="panel-media" aria-selected="false" tabindex="-1">media</button>
     </nav>
 
     <section id="panel-compress" role="tabpanel" aria-labelledby="tab-compress">
@@ -88,6 +89,47 @@
 
       <div class="actions">
         <button type="button" id="verify" class="button solid" disabled>verify</button>
+      </div>
+    </section>
+
+    <section id="panel-media" role="tabpanel" aria-labelledby="tab-media" hidden>
+      <label class="drop" id="drop-media">
+        <input type="file" id="file-media" class="visually-hidden">
+        <small>audio or video</small>
+        <span class="drop-value" id="media-line">Drop a WAV, FLAC, MP4 or M4A file, or click to pick one.</span>
+      </label>
+
+      <dl class="facts media-info" id="media-info" hidden></dl>
+
+      <fieldset class="modes" id="media-modes" hidden>
+        <legend class="visually-hidden">What to make</legend>
+      </fieldset>
+
+      <label class="drop" id="drop-media-wav" hidden>
+        <input type="file" id="file-media-wav" class="visually-hidden">
+        <small>original WAV</small>
+        <span class="drop-value" id="media-wav-line">Drop the WAV this FLAC came from, or click to pick it.</span>
+      </label>
+
+      <p class="note"><a href="codec-probe.html" id="codec-check-link">codec check</a>: what this browser's WebCodecs can encode and decode.</p>
+
+      <p class="note" id="media-tab-note" hidden>Video jobs run in a full tab: a popup stops when it loses focus.</p>
+
+      <progress id="media-bar" class="bar-progress" max="1" value="0" hidden></progress>
+
+      <section id="media-result" class="result" hidden aria-labelledby="media-result-title">
+        <h2 id="media-result-title" class="visually-hidden">Result</h2>
+        <div class="verdict" id="media-verdict"><b></b> <span></span></div>
+        <dl class="facts" id="media-facts"></dl>
+        <div id="media-hashes"></div>
+        <div id="media-preview" class="preview"></div>
+      </section>
+
+      <p id="media-status" class="status" role="status" aria-live="polite"></p>
+
+      <div class="actions">
+        <button type="button" id="media-run" class="ghost" disabled>compress</button>
+        <a id="media-download" class="button solid" aria-disabled="true">download</a>
       </div>
     </section>
   </main>

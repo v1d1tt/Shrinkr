@@ -19,6 +19,10 @@ jobs:
       # zlib is the reference for the differential tests (tests only).
       - name: Install zlib headers
         run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+      # Reference tools for the media differential tests: xiph flac checks
+      # our FLAC; FFmpeg makes test MP4s and checks our MP4 output.
+      - name: Install flac and ffmpeg
+        run: sudo apt-get install -y flac ffmpeg
 
       # C++ core: native build, GoogleTest, gunzip and zlib differential tests.
       - name: Build core (native)
@@ -77,6 +81,22 @@ jobs:
             build-fuzz/shrinkr-cli shr "$f" "shr-corpus/$(basename "$f").shr"
           done
           build-fuzz/shr_fuzz -max_total_time=60 -max_len=65536 shr-corpus
+      # libFuzzer on the FLAC decoder and the MP4 box parser, 60 s each,
+      # seeded with our own files and FFmpeg's.
+      - name: Fuzz FLAC and MP4 readers (libFuzzer + ASan + UBSan, 60 s each)
+        run: |
+          cmake --build build-fuzz -j --target flac_fuzz mp4_fuzz
+          mkdir -p corpus-flac corpus-mp4
+          for k in short odd mono8; do
+            build-fuzz/shrinkr-cli test-wav $k corpus-flac/$k.wav
+            build-fuzz/shrinkr-cli flac corpus-flac/$k.wav corpus-flac/$k.flac
+            rm corpus-flac/$k.wav
+          done
+          ffmpeg -v error -f lavfi -i testsrc2=size=64x48:rate=10:duration=1 -c:v libx264 -bf 2 corpus-mp4/v.mp4
+          ffmpeg -v error -f lavfi -i sine=duration=1 -c:a aac corpus-mp4/a.m4a
+          build-fuzz/shrinkr-cli remux corpus-mp4/v.mp4 corpus-mp4/v.fast.mp4
+          build-fuzz/flac_fuzz -max_total_time=60 -max_len=65536 -rss_limit_mb=2048 corpus-flac
+          build-fuzz/mp4_fuzz -max_total_time=60 -max_len=65536 -rss_limit_mb=2048 corpus-mp4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

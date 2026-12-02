@@ -5,6 +5,7 @@ import type { VerifyResult } from "./verify.ts";
 import { flags } from "./flags.ts";
 import { saveHandoff, takeHandoff } from "./handoff.ts";
 import { type GzMode, needsTab } from "./jobs.ts";
+import { initMediaPanel } from "./media-panel.ts";
 import {
   describeGzip,
   formatBytes,
@@ -34,10 +35,14 @@ async function moveToTab(): Promise<void> {
   window.close();
 }
 openTab.addEventListener("click", moveToTab);
-if (flags.alwaysTab && !inTab && ext) void moveToTab();
+// A build with alwaysTab has no popup at all: its manifest drops
+// default_popup and background.ts opens the tab. (Moving from a popup to a
+// tab at load left both open in Safari, where window.close() does not close
+// the popup.)
+openTab.hidden ||= flags.alwaysTab;
 
 // ---- Tabs -----------------------------------------------------------------
-const tabs = [$<HTMLButtonElement>("tab-compress"), $<HTMLButtonElement>("tab-verify")];
+const tabs = [$<HTMLButtonElement>("tab-compress"), $<HTMLButtonElement>("tab-verify"), $<HTMLButtonElement>("tab-media")];
 function selectTab(index: number): void {
   tabs.forEach((tab, i) => {
     const on = i === index;
@@ -56,6 +61,10 @@ tabs.forEach((tab, i) => {
     }
   });
 });
+
+// The media tab opens a full tab at #media for video jobs.
+if (location.hash === "#media") selectTab(2);
+initMediaPanel({ inTab, ext });
 
 // ---- Shared helpers ---------------------------------------------------------
 const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
