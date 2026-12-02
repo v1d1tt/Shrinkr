@@ -4,7 +4,7 @@ A private file compressor that runs inside your browser. Your files never leave 
 
 ## Status
 
-Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT) and 5 (audio and video) are done:
+Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT), 4 (images) and 5 (audio and video) are done:
 
 - **Compress, two results side by side:** every file becomes a standard `.gz` and a `.shr` (my own format), and the page shows both with their size, ratio, time and check.
 - **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
@@ -13,6 +13,9 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking sk
 - **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any file against any original, including `.gz` files made by other tools.
 - **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed).
 - **Checks:** the system `gunzip` and zlib open our `.gz` files in both modes; our decoder opens zlib's output at every level; SA-IS is checked against a naive suffix sort; both decoders are fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
+- **Images, PNG lossless:** my own PNG reader and writer. The writer tries the lossless reductions (no alpha when it is always 255, gray, a palette in two orders, the smallest bit depth, a key colour instead of an alpha channel, no metadata) and eight row-filter strategies, then compresses the best two with max mode. The pixels match the input exactly; within 1.8 % of `zopflipng -m` on three test images, and smaller on the photo.
+- **Images, PNG lossy:** a palette of 2-256 colours from median cut and k-means, nearest colours from a k-d tree, Floyd-Steinberg dithering.
+- **Images, JPEG:** a baseline encoder (YCbCr, 4:2:0, AAN DCT, zigzag, run-length) with per-image Huffman tables from package-merge (6-14 % smaller than the standard tables) and trellis quantization (+0.1 to +0.5 dB at the same file size). Target mode finds the quality for "at most N bytes" or "SSIM at least S" by binary search and lands within 5 % of a size target. Every result shows SSIM and PSNR; for JPEG they are measured on the browser's own decode of the file.
 - **Audio, lossless (WAV to FLAC):** my own FLAC encoder. Per block of 4 096 samples it tries constant, verbatim, fixed predictors 0-4 and LPC orders 1-12 (Tukey window, autocorrelation, Levinson-Durbin, quantized coefficients), costs every candidate in bits and keeps the smallest. Stereo: left/right, left/side, right/side and mid/side are all costed. Residuals use Rice codes with a bottom-up partition search. The MD5 in the header is my own C++ (Web Crypto has no MD5). Within 0.1 % of `flac -8` on the test audio (table below).
 - **FLAC check:** my own FLAC decoder reads the new file back (every CRC-8, CRC-16 and the MD5) and compares the samples with the WAV by SHA-256. The media tab also checks any `.flac` against its WAV.
 - **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
@@ -71,6 +74,17 @@ Test audio from `shrinkr-cli test-wav` (made by my own code, so no file is store
 | silence | 529,200 | 550 | 506 | -8.00 % |
 
 CI fails if any file is more than 2 % larger than `flac -8` (`core/tests/flac_diff.cmake`). Speed (native Release build, the owner's Mac): 60 s of stereo 44.1 kHz audio in 0.72 s, about 80 times real time; `flac -8` takes 0.15 s, with SIMD code that Shrinkr does not have.
+### Images: speed in WebAssembly
+
+1920 x 1280 photo, Node on the owner's Mac. Jobs that can take seconds (lossless PNG and JPEG targets over 1 MiB, anything over 4 MiB) start in a full tab.
+
+| Job | Time |
+|---|---:|
+| JPEG, quality 80 | 0.2 s |
+| JPEG, at most 100,000 B (13 encodes) | 0.9 s |
+| JPEG, SSIM at least 0.98 (13 encodes) | 2.2 s |
+| PNG lossless (16 trials, 2 in max mode) | 9.8 s |
+| PNG lossy, 256 colours, dithered | 12.7 s |
 
 ### CRC-32 speed (MB/s, 64 MB of random bytes)
 
@@ -85,7 +99,7 @@ SIMD does not help here (table lookups do not vectorize), so the extension ships
 ## How it works
 
 ```
-popup.html / popup.ts      compress tab (fast | max) | verify tab, .gz and .shr results, downloads (blob links)
+popup.html / popup.ts      compress tab (fast | max) | verify tab | image tab, results, downloads (blob links)
         |                  max mode on a file over 2 MiB: hand the file to a tab (IndexedDB), run it there
         | ArrayBuffer (transferred, not copied)
         v
@@ -99,6 +113,12 @@ media-worker.ts            media tab: WAV -> FLAC (1 MB parts) and the FLAC chec
         v
 shrinkr.wasm               C++ core: FLAC encoder and decoder, MD5, MP4 box parser and muxer, Deflater (fast), deflate_max (binary tree + optimal parse),
                            ShrWriter (SA-IS -> BWT -> MTF -> zero runs -> rANS), inflate, shr reader, CRC-32
+
+image-panel.ts -> image-worker.ts (its own copy of shrinkr.wasm)
+                           PNG input: our PNG reader; other input: createImageBitmap + OffscreenCanvas
+                           png: reductions x 8 filter strategies -> max mode; check: same pixels
+                           png lossy: median cut -> k-means -> k-d tree + dithering -> palette PNG; SSIM, PSNR
+                           jpeg: DCT once, then bisection on quality; the browser decodes the result for SSIM, PSNR
 ```
 
 The extension asks for no permissions. Its content security policy is `script-src 'self' 'wasm-unsafe-eval'`: only its own scripts run, and WebAssembly may compile.
@@ -119,7 +139,7 @@ npm ci
 npm run core:build && npm run core:test
 ```
 
-The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS), and the media tests need `flac` and `ffmpeg` (`brew install flac ffmpeg`, or `apt install flac ffmpeg`). The benchmark (`npm run bench`) also needs `zopfli`, `bzip2` and `xz` on the path.
+The C++ tests need the zlib headers (`zlib1g-dev` on Ubuntu; included with Xcode on macOS), and the media tests need `flac` and `ffmpeg` (`brew install flac ffmpeg`, or `apt install flac ffmpeg`). The benchmark (`npm run bench`) also needs `zopfli`, `bzip2` and `xz` on the path. The image tests need the libpng and libjpeg headers (`libpng-dev libjpeg-dev` on Ubuntu; `brew install libpng jpeg-turbo` on macOS), as reference decoders only.
 
 On macOS, build with Apple clang (the default). Homebrew GCC 16 builds the code without warnings, but 11 gzip tests then fail: a GCC and Apple linker issue puts wrong bytes in the gzip header (details in [docs/learning/03.md](docs/learning/03.md#gcc-16-on-macos)). GCC on Linux, which CI uses, is not affected.
 
@@ -167,37 +187,41 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | Fuzzing the `.gz`, `.shr`, FLAC and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
 | Differential: `flac -t` accepts our FLAC (CRCs and MD5); `flac -d` of ours and our decoder on `flac -8` output give back the exact samples; size within 2 % of `flac -8` | CTest + xiph flac | `npm run core:test` |
 | Differential: FFmpeg makes MP4s (B-frames, AAC, Opus, video only); our fast-start remux decodes to the same frames (framemd5) with moov first | CTest + FFmpeg | `npm run core:test` |
+| Fuzzing the `.gz`, `.shr` and PNG readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Differential: our PNG reader on libpng's files (every colour type, bit depth, interlace); libpng reads ours; libjpeg-turbo decodes our JPEG | CTest + libpng, libjpeg (tests only) | `npm run core:test` |
+| k-d tree against brute force; fast SSIM against the definition; JPEG targets within 5 % | GoogleTest | `npm run core:test` |
 | Ratio within 1 % of `gzip -6` on the Canterbury Corpus (fast mode) | `scripts/canterbury.sh` | `npm run bench:canterbury` |
 | Benchmark against `gzip -9`, zopfli, `bzip2 -9`, `xz -9`; fails unless max mode beats `gzip -9` | `shrinkr-bench` (`bench/`) | `npm run bench` (needs zopfli, bzip2, xz) |
 | SA-IS against a naive suffix sort; the match finder against brute force | GoogleTest | `npm run core:test` |
 | TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off | Playwright 1.65 | `npm run e2e` |
 | End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
+| End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
 | Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |
 
 ## Project layout
 
 ```
 core/            C++23 library (include/, src/, tests/, fuzz/)
-cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr, flac, unflac, remux, mp4-info, test-wav)
+cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr, flac, unflac, remux, mp4-info, test-wav, png, png-lossy, jpeg)
 bench/           shrinkr-bench, the Canterbury benchmark
 wasm/            C interface that the worker calls
 web/src/         popup, worker and helpers (TypeScript)
 web/manifests/   base manifest + one change file per browser
 web/flags/       feature flags per browser
-scripts/         build.ts (esbuild + wasm + one manifest per browser), canterbury.sh, crc-bench.mjs
+scripts/         build.ts (esbuild + wasm + one manifest per browser), canterbury.sh, crc-bench.mjs, png-seeds.py
 e2e/             Playwright tests
 docs/            PRD, ADRs, learning notes
 ```
 
 ## Stack
 
-C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, WebCodecs (the browser's H.264, AAC and Opus codecs), GoogleTest 1.18, zlib, xiph flac and FFmpeg (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions; gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
+C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, WebCodecs (the browser's H.264, AAC and Opus codecs), GoogleTest 1.18, zlib, libpng, libjpeg-turbo, xiph flac and FFmpeg (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions; gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
 
 ## Credits
 
 All test audio and video is made at test time by my own code (`shrinkr-cli test-wav`) or by FFmpeg's built-in test sources (`testsrc2`, `sine`); no media file is stored in the repo.
 
-The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1), bundled through Fontsource.
+The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1), bundled through Fontsource. The test images are made by code in the tests (gradients, discs, patterns, noise); the repo holds no image files.
 
 Shrinkr began as a team project for SSE (Society of Software Engineers), DTU. Version 2 is a solo rebuild.

@@ -35,6 +35,13 @@ add_library(shrinkr_core
   core/src/flac/wav.cpp
   core/src/mp4/reader.cpp
   core/src/mp4/writer.cpp
+  core/src/image.cpp
+  core/src/zlib.cpp
+  core/src/png_read.cpp
+  core/src/png_write.cpp
+  core/src/quantize.cpp
+  core/src/jpeg.cpp
+  core/src/quality.cpp
 )
 target_include_directories(shrinkr_core PUBLIC core/include)
 target_compile_options(shrinkr_core PRIVATE ${SHRINKR_WARNINGS})
@@ -50,7 +57,7 @@ if(EMSCRIPTEN)
     target_compile_options(shrinkr_core PRIVATE -msimd128)
   endif()
   # Browser build: shrinkr.mjs (ES module factory) + shrinkr.wasm.
-  add_executable(shrinkr_wasm wasm/bindings.cpp wasm/media_bindings.cpp)
+  add_executable(shrinkr_wasm wasm/bindings.cpp wasm/media_bindings.cpp wasm/image_bindings.cpp)
   target_link_libraries(shrinkr_wasm PRIVATE shrinkr_core)
   target_compile_options(shrinkr_wasm PRIVATE ${SHRINKR_WARNINGS})
   set_target_properties(shrinkr_wasm PROPERTIES OUTPUT_NAME shrinkr SUFFIX ".mjs")
@@ -68,7 +75,7 @@ if(EMSCRIPTEN)
 endif()
 
 # Native command-line tool (tests, differential checks, later benchmarks).
-add_executable(shrinkr-cli cli/main.cpp cli/media.cpp)
+add_executable(shrinkr-cli cli/main.cpp cli/media.cpp cli/image.cpp)
 target_link_libraries(shrinkr-cli PRIVATE shrinkr_core)
 target_compile_options(shrinkr-cli PRIVATE ${SHRINKR_WARNINGS})
 
@@ -87,7 +94,7 @@ if(SHRINKR_FUZZ)
     #include <cstddef>
     extern \"C\" int LLVMFuzzerTestOneInput(const uint8_t*, size_t) { return 0; }" SHRINKR_HAVE_LIBFUZZER)
   unset(CMAKE_REQUIRED_FLAGS)
-  foreach(target inflate_fuzz shr_fuzz flac_fuzz mp4_fuzz)
+  foreach(target inflate_fuzz shr_fuzz flac_fuzz mp4_fuzz png_fuzz)
     if(SHRINKR_HAVE_LIBFUZZER)
       add_executable(${target} core/fuzz/${target}.cpp)
       target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
@@ -122,8 +129,15 @@ if(SHRINKR_TESTS)
     core/tests/zlib_diff_test.cpp
     core/tests/flac_test.cpp
     core/tests/mp4_test.cpp
+    core/tests/png_test.cpp
+    core/tests/quantize_test.cpp
+    core/tests/jpeg_test.cpp
+    core/tests/image_diff_test.cpp
   )
-  target_link_libraries(shrinkr_tests PRIVATE shrinkr_core GTest::gtest_main ZLIB::ZLIB)
+  # libpng and libjpeg(-turbo): reference decoders for the image tests only.
+  find_package(PNG REQUIRED)
+  find_package(JPEG REQUIRED)
+  target_link_libraries(shrinkr_tests PRIVATE shrinkr_core GTest::gtest_main ZLIB::ZLIB PNG::PNG JPEG::JPEG)
   target_include_directories(shrinkr_tests PRIVATE core/src)  # internal headers (FLAC bit tools)
   target_compile_options(shrinkr_tests PRIVATE ${SHRINKR_WARNINGS})
   include(GoogleTest)

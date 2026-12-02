@@ -17,6 +17,7 @@
     <nav class="tabs" role="tablist" aria-label="Mode">
       <button type="button" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true">compress</button>
       <button type="button" role="tab" id="tab-verify" aria-controls="panel-verify" aria-selected="false" tabindex="-1">verify</button>
+      <button type="button" role="tab" id="tab-image" aria-controls="panel-image" aria-selected="false" tabindex="-1">image</button>
       <button type="button" role="tab" id="tab-media" aria-controls="panel-media" aria-selected="false" tabindex="-1">media</button>
     </nav>
 
@@ -130,6 +131,55 @@
       <div class="actions">
         <button type="button" id="media-run" class="ghost" disabled>compress</button>
         <a id="media-download" class="button solid" aria-disabled="true">download</a>
+      </div>
+    </section>
+
+    <section id="panel-image" role="tabpanel" aria-labelledby="tab-image" hidden>
+      <label class="drop" id="drop-image">
+        <input type="file" id="file-image" class="visually-hidden" accept="image/*">
+        <span id="image-hint">Drop a PNG or JPEG here or click to pick one.</span>
+        <span id="image-line" class="file-line" hidden><strong id="image-name"></strong> <span id="image-size"></span></span>
+        <span id="image-again" class="again-hint" hidden>Drop or click to pick another image.</span>
+      </label>
+
+      <fieldset class="mode">
+        <legend>make</legend>
+        <label><input type="radio" name="image-kind" value="png" checked> png</label>
+        <label><input type="radio" name="image-kind" value="png-lossy"> png lossy</label>
+        <label><input type="radio" name="image-kind" value="jpeg"> jpeg</label>
+      </fieldset>
+
+      <div class="set" id="image-settings">
+        <div class="set-row" id="row-lossless"><span>setting</span><small>none: the pixels stay exactly the same</small></div>
+        <div class="set-row" id="row-target" hidden>
+          <label for="image-target">target</label>
+          <select id="image-target">
+            <option value="quality">quality</option>
+            <option value="size">size at most</option>
+            <option value="ssim">SSIM at least</option>
+          </select>
+        </div>
+        <div class="set-row" id="row-slider" hidden>
+          <label for="image-slider" id="image-slider-label">quality</label>
+          <div class="slider"><input type="range" id="image-slider"><output id="image-value" for="image-slider"></output></div>
+        </div>
+        <div class="set-row" id="row-dither" hidden>
+          <label for="image-dither">dither</label>
+          <span><input type="checkbox" id="image-dither" checked> <small>Floyd-Steinberg</small></span>
+        </div>
+      </div>
+
+      <section id="image-result" class="result" hidden aria-labelledby="image-result-title">
+        <h2 id="image-result-title" class="visually-hidden">Image result</h2>
+        <div class="verdict" id="image-verdict"><b></b> <span></span></div>
+        <dl class="facts" id="image-facts"></dl>
+      </section>
+
+      <p id="image-status" class="status" role="status" aria-live="polite"></p>
+
+      <div class="actions">
+        <button type="button" id="image-run" class="ghost" disabled>compress</button>
+        <a id="image-download" class="button solid" aria-disabled="true" aria-label="download the image">↓ file</a>
       </div>
     </section>
   </main>
