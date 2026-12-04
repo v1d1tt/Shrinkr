@@ -2,6 +2,18 @@
 
 A private file compressor that runs inside your browser. Your files never leave your computer: there is no server, no account and no network request. The compression code is my own C++, compiled to WebAssembly, and one repo builds the extension for Chrome, Edge, Firefox and Safari.
 
+## Demo
+
+https://github.com/user-attachments/assets/d1aa5f8f-56d9-46a6-9e6b-04a9ef5dfc66
+
+<p>
+<img src="docs/screenshots/compress.png" width="32%" alt="Compress tab: alice29.txt as a .gz and a .shr, with size bars and a MATCH check">
+<img src="docs/screenshots/image.png" width="32%" alt="Image tab: a photo made into a JPEG of at most 300 kB, SSIM 0.9578">
+<img src="docs/screenshots/media.png" width="32%" alt="Media tab: a phone clip re-encoded to at most 1.0 MB, and read back">
+</p>
+
+The real extension in Chrome. Left: `alice29.txt` (152,089 B) becomes a 54,369 B `.gz` and a 43,326 B `.shr`, and both decode back to the original. Middle: a 3024 x 4032 photo becomes a JPEG of 298,613 B, under a 300 kB target, with SSIM 0.958. Right: a 7 s phone clip is re-encoded to 900,861 B, under a 1.0 MB target, and Shrinkr's MP4 reader finds every frame.
+
 ## Status
 
 Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT), 4 (images), 5 (audio and video) and 6 (release):
@@ -18,7 +30,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 
 - **Images, JPEG:** a baseline encoder (YCbCr, 4:2:0, AAN DCT, zigzag, run-length) with per-image Huffman tables from package-merge (6-14 % smaller than the standard tables) and trellis quantization (+0.1 to +0.5 dB at the same file size). Target mode finds the quality for "at most N bytes" or "SSIM at least S" by binary search and lands within 5 % of a size target. Every result shows SSIM and PSNR; for JPEG they are measured on the browser's own decode of the file.
 - **Audio, lossless (WAV to FLAC):** my own FLAC encoder. Per block of 4 096 samples it tries constant, verbatim, fixed predictors 0-4 and LPC orders 1-12 (Tukey window, autocorrelation, Levinson-Durbin, quantized coefficients), costs every candidate in bits and keeps the smallest. Stereo: left/right, left/side, right/side and mid/side are all costed. Residuals use Rice codes with a bottom-up partition search. The MD5 in the header is my own C++ (Web Crypto has no MD5). Within 0.1 % of `flac -8` on the test audio (table below).
 - **FLAC check:** my own FLAC decoder reads the new file back (every CRC-8, CRC-16 and the MD5) and compares the samples with the WAV by SHA-256. The media tab also checks any `.flac` against its WAV.
-- **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
+- **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. If no bitrate fits, the result says so and gives the real size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
 - **MP4 fast start, lossless:** my C++ muxer works out the `moov` size first, so `moov` goes before the media data and the file can play while it downloads. With no re-encode, every frame stays the same (checked with FFmpeg); the output is made of slices of the input file, so nothing is copied.
 - **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC, WAV header and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
 - **Release:** a version tag (`v0.1.0`) starts a workflow that builds the four browsers and attaches `shrinkr-chrome.zip`, `shrinkr-edge.zip`, `shrinkr-firefox.zip` and `shrinkr-safari.zip` (plus a source ZIP for store reviewers) to a [GitHub Release](https://github.com/v1d1tt/Shrinkr/releases). The workflow stops if the tag does not match the manifest version.
@@ -75,6 +87,7 @@ Test audio from `shrinkr-cli test-wav` (made by my own code, so no file is store
 | silence | 529,200 | 550 | 506 | -8.00 % |
 
 CI fails if any file is more than 2 % larger than `flac -8` (`core/tests/flac_diff.cmake`). Speed (native Release build, the owner's Mac): 60 s of stereo 44.1 kHz audio in 0.72 s, about 80 times real time; `flac -8` takes 0.15 s, with SIMD code that Shrinkr does not have.
+
 ### Images: speed in WebAssembly
 
 1920 x 1280 photo, Node on the owner's Mac. Jobs that can take seconds (lossless PNG and JPEG targets over 1 MiB, anything over 4 MiB) start in a full tab.
@@ -165,7 +178,7 @@ Download the ZIP for your browser from the newest [release](https://github.com/v
 | Firefox | `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick `shrinkr-firefox.zip` (no unzip needed) |
 | Safari | Unzip `shrinkr-safari.zip`. Settings > Advanced > Show features for web developers; then Settings > Developer > Add Temporary Extension, pick the folder |
 
-Firefox Add-ons and Edge Add-ons listings are submitted for review; the text and privacy statement are in [docs/store-listing.md](docs/store-listing.md). Before each release, Safari is checked by hand with [docs/safari-check.md](docs/safari-check.md).
+The listing text and privacy statement for Firefox Add-ons and Edge Add-ons are in [docs/store-listing.md](docs/store-listing.md). Before each release, Safari is checked by hand with [docs/safari-check.md](docs/safari-check.md).
 
 ### Make a release
 
@@ -212,11 +225,10 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | C++ unit tests and round-trip property tests on random inputs | GoogleTest 1.18 | `npm run core:test` |
 | Differential: system `gunzip` and zlib open our `.gz` (fast and max mode); our decoder opens zlib's output at levels 0-9 and every strategy | CTest + zlib (tests only) | `npm run core:test` |
 | The same C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer | clang | CI |
-| Fuzzing the `.gz`, `.shr`, FLAC (with the WAV header reader) and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Fuzzing the `.gz`, `.shr`, PNG, FLAC (with the WAV header reader) and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
 | The WAV reader in the real wasm module (32-bit `size_t`): a chunk size that wraps the offset ends with an error, not an endless loop | Vitest 5.1 (worker thread with a time limit) | `npm test` |
 | Differential: `flac -t` accepts our FLAC (CRCs and MD5); `flac -d` of ours and our decoder on `flac -8` output give back the exact samples; size within 2 % of `flac -8` | CTest + xiph flac | `npm run core:test` |
 | Differential: FFmpeg makes MP4s (B-frames, AAC, Opus, video only); our fast-start remux decodes to the same frames (framemd5) with moov first | CTest + FFmpeg | `npm run core:test` |
-| Fuzzing the `.gz`, `.shr` and PNG readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
 | Differential: our PNG reader on libpng's files (every colour type, bit depth, interlace); libpng reads ours; libjpeg-turbo decodes our JPEG | CTest + libpng, libjpeg (tests only) | `npm run core:test` |
 | k-d tree against brute force; fast SSIM against the definition; JPEG targets within 5 % | GoogleTest | `npm run core:test` |
 | Ratio within 1 % of `gzip -6` on the Canterbury Corpus (fast mode) | `scripts/canterbury.sh` | `npm run bench:canterbury` |
@@ -224,7 +236,6 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | SA-IS against a naive suffix sort; the match finder against brute force | GoogleTest | `npm run core:test` |
 | TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
 | The job state machine of the compress, verify and image panels: every state against every event, in a table | Vitest 5.1 | `npm test` |
-| End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off | Playwright 1.65 | `npm run e2e` |
 | End to end: a hand-off that no tab took is deleted from IndexedDB when a page loads | Playwright 1.65 | `npm run e2e` |
 | End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
