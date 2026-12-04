@@ -1,5 +1,5 @@
 // Build the extension for every browser:
-//   web/src (TypeScript) --esbuild--> popup.js, worker.js (with web/flags/<browser>.json)
+//   web/src (TypeScript) --esbuild--> popup.js, worker.js, image-worker.js (with web/flags/<browser>.json)
 //   build-wasm/shrinkr.{mjs,wasm} (run `npm run wasm:build` first)
 //   web/manifests/base.json + <browser>.json -> manifest.json
 // Output: dist/chrome, dist/edge, dist/firefox, dist/safari.
@@ -42,7 +42,7 @@ for (const browser of BROWSERS) {
   // feature flags written into the code.
   const flags = readFileSync(join(root, "web/flags", `${browser}.json`), "utf8");
   await build({
-    entryPoints: [join(src, "popup.ts"), join(src, "worker.ts"), join(src, "codec-probe.ts"), join(src, "codec-probe-worker.ts"), join(src, "media-worker.ts"), join(src, "background.ts")],
+    entryPoints: [join(src, "popup.ts"), join(src, "worker.ts"), join(src, "codec-probe.ts"), join(src, "codec-probe-worker.ts"), join(src, "media-worker.ts"), join(src, "background.ts"), join(src, "image-worker.ts")],
     outdir: out,
     bundle: true,
     format: "esm",

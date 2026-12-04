@@ -180,3 +180,27 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
 .preview video, .preview audio { display: block; width: 100%; margin: 0 0 10px; }
 #panel-media .drop + .drop { margin-top: -4px; }
 .note a { color: var(--ink); font-family: var(--mono); }
+/* Image tab: the setting lines (label left, control right). */
+.set {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  align-items: center;
+  margin: -4px 14px 12px;
+  font: 13px var(--mono);
+}
+.set-row { display: contents; }
+.set-row > :first-child { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.set small { color: var(--muted); font-size: 12px; }
+.set select {
+  font: 13px var(--mono);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 3px 6px;
+  width: 100%;
+}
+.set input[type="checkbox"] { accent-color: var(--rust); margin: 0; vertical-align: -1px; }
+.slider { display: flex; align-items: center; gap: 10px; }
+.slider input { flex: 1; min-width: 0; accent-color: var(--rust); }
+.slider output { min-width: 6.5em; text-align: right; font-weight: 600; }

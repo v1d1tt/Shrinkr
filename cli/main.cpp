@@ -5,6 +5,7 @@
 //   shrinkr-cli shr <input> <output.shr>
 //   shrinkr-cli unshr <input.shr> <output>
 //   shrinkr-cli crc-bench [megabytes]
+// Image commands (png, png-lossy, jpeg, png-same): cli/image.cpp.
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -27,7 +28,11 @@ int usage() {
                  "       shrinkr-cli gunzip <input.gz> <output>\n"
                  "       shrinkr-cli shr <input> <output.shr>\n"
                  "       shrinkr-cli unshr <input.shr> <output>\n"
-                 "       shrinkr-cli crc-bench [megabytes]\n";
+                 "       shrinkr-cli crc-bench [megabytes]\n"
+                 "       shrinkr-cli png <in.png> <out.png>\n"
+                 "       shrinkr-cli png-lossy <in.png> <out.png> [colors]\n"
+                 "       shrinkr-cli jpeg <in.png> <out.jpg> [quality | size=BYTES | ssim=VALUE]\n"
+                 "       shrinkr-cli png-same <a.png> <b.png>\n";
     return 2;
 }
 
@@ -142,9 +147,11 @@ int crc_bench(std::size_t mb) {
 }  // namespace
 
 int media_command(int argc, char** argv);  // cli/media.cpp
+int image_command(int argc, char** argv);  // cli/image.cpp
 
 int main(int argc, char** argv) {
     if (const int r = media_command(argc, argv); r >= 0) return r;
+    if (const int r = image_command(argc, argv); r >= 0) return r;
     if (argc >= 2 && std::string_view(argv[1]) == "crc-bench") {
         return crc_bench(argc >= 3 ? std::stoul(argv[2]) : 256);
     }

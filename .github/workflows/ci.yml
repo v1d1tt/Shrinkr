@@ -23,6 +23,9 @@ jobs:
       # our FLAC; FFmpeg makes test MP4s and checks our MP4 output.
       - name: Install flac and ffmpeg
         run: sudo apt-get install -y flac ffmpeg
+      # libpng and libjpeg are the reference decoders for the image tests only.
+      - name: Install libpng and libjpeg headers
+        run: sudo apt-get install -y libpng-dev libjpeg-dev
 
       # C++ core: native build, GoogleTest, gunzip and zlib differential tests.
       - name: Build core (native)
@@ -97,6 +100,15 @@ jobs:
           build-fuzz/shrinkr-cli remux corpus-mp4/v.mp4 corpus-mp4/v.fast.mp4
           build-fuzz/flac_fuzz -max_total_time=60 -max_len=65536 -rss_limit_mb=2048 corpus-flac
           build-fuzz/mp4_fuzz -max_total_time=60 -max_len=65536 -rss_limit_mb=2048 corpus-mp4
+      # The PNG reader, 60 s, seeded with Python-made PNGs and our own output.
+      - name: Fuzz PNG reader (libFuzzer + ASan + UBSan, 60 s)
+        run: |
+          cmake --build build-fuzz -j --target png_fuzz
+          python3 scripts/png-seeds.py png-corpus
+          for f in png-corpus/*.png; do
+            build-fuzz/shrinkr-cli png "$f" "${f%.png}.ours.png"
+          done
+          build-fuzz/png_fuzz -max_total_time=60 -max_len=65536 png-corpus
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

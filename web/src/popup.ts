@@ -4,6 +4,7 @@ import type { FromWorker, ToWorker } from "./messages.ts";
 import type { VerifyResult } from "./verify.ts";
 import { flags } from "./flags.ts";
 import { saveHandoff, takeHandoff } from "./handoff.ts";
+import { initImagePanel } from "./image-panel.ts";
 import { type GzMode, needsTab } from "./jobs.ts";
 import { initMediaPanel } from "./media-panel.ts";
 import {
@@ -42,7 +43,12 @@ openTab.addEventListener("click", moveToTab);
 openTab.hidden ||= flags.alwaysTab;
 
 // ---- Tabs -----------------------------------------------------------------
-const tabs = [$<HTMLButtonElement>("tab-compress"), $<HTMLButtonElement>("tab-verify"), $<HTMLButtonElement>("tab-media")];
+const tabs = [
+  $<HTMLButtonElement>("tab-compress"),
+  $<HTMLButtonElement>("tab-verify"),
+  $<HTMLButtonElement>("tab-image"),
+  $<HTMLButtonElement>("tab-media"),
+];
 function selectTab(index: number): void {
   tabs.forEach((tab, i) => {
     const on = i === index;
@@ -62,8 +68,11 @@ tabs.forEach((tab, i) => {
   });
 });
 
+// The image tab: a tab opened for a long image job lands on it (#image).
+if (location.hash === "#image") selectTab(tabs.indexOf($<HTMLButtonElement>("tab-image")));
+initImagePanel({ inTab, ext });
 // The media tab opens a full tab at #media for video jobs.
-if (location.hash === "#media") selectTab(2);
+if (location.hash === "#media") selectTab(tabs.indexOf($<HTMLButtonElement>("tab-media")));
 initMediaPanel({ inTab, ext });
 
 // ---- Shared helpers ---------------------------------------------------------

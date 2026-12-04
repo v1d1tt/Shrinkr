@@ -59,3 +59,28 @@ Terms as Shrinkr uses them.
 | WebCodecs | The browser API for the browser's own audio and video encoders and decoders (VideoEncoder, AudioEncoder and their decoders). |
 | Encoder self-test | A short real encode (8 frames, 3 s limit) that Shrinkr runs before trusting an H.264 setting, because a browser can report a setting as supported and then hang. |
 | Codec check | `codec-probe.html`: a page that encodes and decodes with each codec in the page and in a worker and prints the result; linked from the media tab. |
+| Colour type | How a PNG stores a pixel: gray (0), RGB (2), palette (3), gray + alpha (4) or RGBA (6). |
+| Bit depth | Bits per sample in a PNG: 1, 2, 4, 8 or 16. |
+| Palette | A table of at most 256 colours; each pixel stores only its index (PNG colour type 3, chunk `PLTE`). |
+| Key colour | One colour that a PNG `tRNS` chunk marks as fully transparent, so the image needs no alpha channel. |
+| Lossless reduction | A smaller way to store the same pixels: drop an alpha that is always 255, gray instead of RGB, a palette, a smaller bit depth, a key colour. |
+| Row filter | A PNG predictor applied per row before DEFLATE: None, Sub, Up, Average or Paeth. Each row says which one it used. |
+| Filter strategy | How the filter of each row is chosen: one type for all rows, minimum sum, minimum entropy or brute force. The writer tries all and keeps the smallest. |
+| Adam7 | PNG interlacing: the pixels come in 7 passes, each a coarser grid, so a partial file shows a rough image. |
+| Quantization (palette) | Reducing an image to k colours for a lossy PNG. |
+| Median cut | The first palette: split the colour box with the largest error at the weighted median of its widest channel, until there are k boxes. |
+| k-means | Refining the palette: move every colour to its nearest entry, every entry to the mean of its colours, repeat. |
+| k-d tree | A binary tree that splits points on one axis per level; finds the nearest palette colour in O(log k) on average. |
+| Dithering | Spreading each pixel's rounding error to its neighbours (Floyd-Steinberg: 7/16, 3/16, 5/16, 1/16), so a few colours look like more. |
+| YCbCr | Luma (Y) and two colour-difference channels (Cb, Cr); JPEG codes these instead of R, G and B. |
+| Chroma subsampling (4:2:0) | Cb and Cr at half the width and height: the eye sees less colour detail than brightness detail. |
+| MCU | Minimum coded unit: in 4:2:0 JPEG, a 16 x 16 pixel area, coded as 4 luma blocks, 1 Cb block and 1 Cr block. |
+| DCT | Discrete cosine transform: turns an 8 x 8 block into 64 frequency coefficients. AAN is a fast way to compute it (5 multiplications per 8 samples, the rest folded into the quantization). |
+| Quantization table | 64 step sizes, one per DCT coefficient; a coefficient is stored as round(c / step). The quality setting scales the table. |
+| Zigzag order | The order of the 64 coefficients in the file, from low to high frequency, so the zeros at the end form one run. |
+| Trellis quantization | Choosing each coefficient's level (0, or one of the two nearest) by dynamic programming, to minimise distortion + lambda * bits instead of rounding. |
+| Optimized Huffman table | A JPEG Huffman table built from the symbol counts of this image (package-merge, at most 16 bits), not the example table of the standard. |
+| SSIM | Structural similarity (0 to 1): compares local means, contrast and structure, close to what people see. 1 = identical. |
+| PSNR | Peak signal-to-noise ratio in dB, from the mean squared error. Higher = closer; "exact" for identical images. |
+| Fancy upsampling | Rebuilding full-size chroma from 4:2:0 with a 9/16, 3/16, 3/16, 1/16 weighting of the four nearest samples (libjpeg's default). |
+| Reference decoder | A trusted decoder from another project (libpng, libjpeg-turbo, the browser) that our files must open in. |

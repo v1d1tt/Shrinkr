@@ -2,6 +2,7 @@
 // share one origin, so both see the same IndexedDB; a File is stored as a
 // structured clone (no copy into an ArrayBuffer here). No permission is
 // needed. The tab takes the entry once and deletes it.
+import type { ImageJob } from "./image-job.ts";
 import type { GzMode } from "./jobs.ts";
 
 export interface Handoff {
@@ -40,14 +41,14 @@ function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequ
   );
 }
 
-export async function saveHandoff(h: Handoff): Promise<void> {
-  await run("readwrite", (s) => s.put(h, KEY));
+export async function saveHandoff(h: Handoff, key = KEY): Promise<void> {
+  await run("readwrite", (s) => s.put(h, key));
 }
 
 // The waiting file, or undefined. Removes it, so it is used once.
-export async function takeHandoff(): Promise<Handoff | undefined> {
-  const h = await run<Handoff | undefined>("readonly", (s) => s.get(KEY));
-  if (h) await run("readwrite", (s) => s.delete(KEY));
+export async function takeHandoff(key = KEY): Promise<Handoff | undefined> {
+  const h = await run<Handoff | undefined>("readonly", (s) => s.get(key));
+  if (h) await run("readwrite", (s) => s.delete(key));
   return h;
 }
 
@@ -67,3 +68,10 @@ export async function takeMediaHandoff(): Promise<MediaHandoff | undefined> {
   if (h) await run("readwrite", (s) => s.delete(MEDIA_KEY));
   return h;
 }
+// The same store for an image job (the image tab's own key).
+export interface ImageHandoff {
+  file: File;
+  job: ImageJob;
+}
+export const saveImageHandoff = (h: ImageHandoff) => saveHandoff(h as unknown as Handoff, "image");
+export const takeImageHandoff = () => takeHandoff("image") as Promise<ImageHandoff | undefined>;
