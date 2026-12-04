@@ -247,10 +247,16 @@ docs/            PRD, ADRs, learning notes
 
 C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, WebCodecs (the browser's H.264, AAC and Opus codecs), GoogleTest 1.18, zlib, libpng, libjpeg-turbo, xiph flac and FFmpeg (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions and GitHub Releases (the `gh` CLI); gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
 
+## License
+
+Shrinkr is under the [Mozilla Public License 2.0](LICENSE). You may use it in any project, open or closed. If you change Shrinkr's own files and share the result, those changed files must stay under MPL-2.0 and be published.
+
 ## Credits
 
 All test audio and video is made at test time by my own code (`shrinkr-cli test-wav`) or by FFmpeg's built-in test sources (`testsrc2`, `sine`); no media file is stored in the repo.
 
-The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1), bundled through Fontsource. The test images are made by code in the tests (gradients, discs, patterns, noise); the repo holds no image files.
+The benchmark files are the [Canterbury Corpus](https://corpus.canterbury.ac.nz/) (Ross Arnold and Tim Bell, University of Canterbury). `scripts/canterbury.sh` downloads them at test time; they are not stored in the repo.
+
+The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1, Copyright 2019 IBM Corp.), bundled through Fontsource; each build ships the license text in `fonts/`. The test images are made by code in the tests (gradients, discs, patterns, noise); the repo holds no image files.
 
 Shrinkr began as a team project for SSE (Society of Software Engineers), DTU. Version 2 is a solo rebuild.
