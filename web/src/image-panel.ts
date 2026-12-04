@@ -7,6 +7,7 @@ import type { ImageTarget } from "./image.ts";
 import { imageFacts, imageOutputName, imageVerdict, KIND_NAMES, sliderSpec, targetFrom } from "./image-format.ts";
 import { type ImageJob, type ImageKind, imageNeedsTab } from "./image-job.ts";
 import type { FromImageWorker, ToImageWorker } from "./image-messages.ts";
+import { accepts, type JobEvent, type JobState, next, view } from "./job-state.ts";
 
 type ExtensionApi = { runtime: { getURL(path: string): string }; tabs: { create(o: { url: string }): unknown } };
 
@@ -23,11 +24,10 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
   const dither = $<HTMLInputElement>("image-dither");
 
   let worker: Worker | undefined; // started on first use: the popup opens fast
-  let file: File | undefined;
+  // The image job's state (job-state.ts).
+  let state: JobState<File> = { kind: "empty" };
   let jobId = 0;
-  let running = 0;
   let downloadUrl: string | undefined;
-  let showingResult = false;
   let lastTarget: ImageTarget | undefined;
 
   const kind = (): ImageKind =>
@@ -35,7 +35,7 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
 
   // ---- Settings ----------------------------------------------------------------
   function setSlider(setting: "colors" | ImageTarget["by"]): void {
-    const spec = sliderSpec(setting, file?.size ?? 1_000_000);
+    const spec = sliderSpec(setting, state.kind === "empty" ? 1_000_000 : state.input.size);
     $("image-slider-label").textContent = spec.label;
     slider.min = String(spec.min);
     slider.max = String(spec.max);
@@ -77,10 +77,8 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
   }
 
   const settingChanged = () => {
-    if (showingResult) {
-      clearResult();
-      setShowingResult(false);
-    }
+    if (state.kind === "done" || state.kind === "failed") clearResult();
+    setState({ type: "settings" });
   };
   document.querySelectorAll<HTMLInputElement>('input[name="image-kind"]').forEach((r) =>
     r.addEventListener("change", () => {
@@ -96,10 +94,12 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
   dither.addEventListener("change", settingChanged);
 
   // ---- File ------------------------------------------------------------------------
-  function setShowingResult(on: boolean): void {
-    showingResult = on;
-    runBtn.textContent = on ? "new file" : "compress";
-    $("image-again").hidden = !on;
+  function setState(e: JobEvent<File>): void {
+    state = next(state, e);
+    const v = view(state, { afterDone: "new file" });
+    runBtn.textContent = v.label === "new file" ? "new file" : "compress";
+    runBtn.disabled = v.disabled;
+    $("image-again").hidden = state.kind !== "done";
   }
 
   function clearResult(): void {
@@ -112,14 +112,12 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
   }
 
   function pick(f: File): void {
-    file = f;
     $("image-hint").hidden = true;
     $("image-line").hidden = false;
     $("image-name").textContent = f.name;
     $("image-size").textContent = formatBytes(f.size);
-    runBtn.disabled = false;
     clearResult();
-    setShowingResult(false);
+    setState({ type: "input", input: f }); // drops a job in flight
     showSettings(); // the size slider depends on the file
   }
 
@@ -139,24 +137,26 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
   // ---- Run -----------------------------------------------------------------------
   async function start(f: File, job: ImageJob): Promise<void> {
     clearResult();
-    runBtn.disabled = true;
+    const id = ++jobId;
+    setState({ type: "start", id });
     status.textContent = `Making ${KIND_NAMES[job.kind]}…`;
     lastTarget = job.kind === "jpeg" ? job.target : undefined;
     const buf = await f.arrayBuffer();
+    if (!accepts(state, id)) return; // a new file was picked while reading
     worker ??= new Worker(new URL("image-worker.js", import.meta.url), { type: "module" });
     worker.onmessage = onReply;
-    running = ++jobId;
-    const msg: ToImageWorker = { type: "image", id: running, buf, job };
+    const msg: ToImageWorker = { type: "image", id, buf, job };
     worker.postMessage(msg, [buf]);
   }
 
   runBtn.addEventListener("click", async () => {
-    if (showingResult) {
+    if (state.kind === "done") {
       input.value = "";
       input.click();
       return;
     }
-    if (!file) return;
+    if (state.kind !== "ready" && state.kind !== "failed") return;
+    const file = state.input;
     const job = currentJob();
     if (ext && imageNeedsTab(job, file.size, inTab)) {
       // A long job in a popup stops when the popup loses focus.
@@ -170,10 +170,11 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
 
   function onReply(event: MessageEvent<FromImageWorker>): void {
     const msg = event.data;
-    if (msg.id !== running || !file) return; // an older job
-    runBtn.disabled = false;
+    if (!accepts(state, msg.id)) return; // an older job whose file was replaced
+    const file = state.input;
     if (msg.type === "error") {
       status.textContent = `Error: ${msg.message}`;
+      setState({ type: "reply", id: msg.id, ok: false, message: msg.message });
       return;
     }
     const o = msg.outcome;
@@ -198,7 +199,7 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
     download.href = downloadUrl;
     download.download = imageOutputName(file.name, o.ext);
     download.setAttribute("aria-disabled", "false");
-    setShowingResult(true);
+    setState({ type: "reply", id: msg.id, ok: true });
   }
 
   showSettings();

@@ -186,6 +186,11 @@ export function initMediaPanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
   });
 
   onFile($<HTMLLabelElement>("drop-media-wav"), $<HTMLInputElement>("file-media-wav"), (f) => {
+    // A new WAV drops a check in flight: its result would be for the old WAV.
+    if (running) worker.postMessage({ type: "cancel", id: running } as ToMedia);
+    running = 0;
+    bar.hidden = true;
+    status.textContent = "";
     wav = f;
     fileLine($("media-wav-line"), f);
     clearResult();

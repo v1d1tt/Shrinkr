@@ -84,3 +84,4 @@ Terms as Shrinkr uses them.
 | PSNR | Peak signal-to-noise ratio in dB, from the mean squared error. Higher = closer; "exact" for identical images. |
 | Fancy upsampling | Rebuilding full-size chroma from 4:2:0 with a 9/16, 3/16, 3/16, 1/16 weighting of the four nearest samples (libjpeg's default). |
 | Reference decoder | A trusted decoder from another project (libpng, libjpeg-turbo, the browser) that our files must open in. |
+| Job state | The state of one job on a panel: empty, ready, running, done or failed (`web/src/job-state.ts`). A worker reply counts only while its job is running. |

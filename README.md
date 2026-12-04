@@ -194,6 +194,7 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | Benchmark against `gzip -9`, zopfli, `bzip2 -9`, `xz -9`; fails unless max mode beats `gzip -9` | `shrinkr-bench` (`bench/`) | `npm run bench` (needs zopfli, bzip2, xz) |
 | SA-IS against a naive suffix sort; the match finder against brute force | GoogleTest | `npm run core:test` |
 | TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
+| The job state machine of the compress, verify and image panels: every state against every event, in a table | Vitest 5.1 | `npm test` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off | Playwright 1.65 | `npm run e2e` |
 | End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
