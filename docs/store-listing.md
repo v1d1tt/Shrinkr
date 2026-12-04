@@ -26,7 +26,7 @@ All compression code is open source C++ compiled to WebAssembly: https://github.
 
 ## Privacy statement (both stores)
 
-> Shrinkr collects no data. Files you open stay on your computer and are never uploaded. The extension makes no network requests, uses no analytics and asks for no permissions. A file that moves from the popup to a full tab is kept for that moment in the extension's own browser storage (IndexedDB) on your computer and is deleted after it is read.
+> Shrinkr collects no data. Files you open stay on your computer and are never uploaded. The extension makes no network requests, uses no analytics and asks for no permissions. A file that moves from the popup to a full tab is kept for that moment in the extension's own browser storage (IndexedDB) on your computer. It is deleted when the tab reads it, or after one minute if no tab does.
 
 Firefox: the manifest already says `data_collection_permissions: { required: ["none"] }`.
 Edge: in "Properties", answer "No" to "Does your extension collect personal data?".
