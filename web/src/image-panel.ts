@@ -1,6 +1,7 @@
 // The image tab: pick an image, choose PNG, PNG lossy or JPEG, run the job
 // in the image worker, show the result as labelled lines. Layout: the
 // owner's choice "A. Plain baseline", with a slider for the setting.
+import { type ExtensionApi, fileTarget, fillFacts } from "./dom.ts";
 import { formatBytes } from "./format.ts";
 import { saveImageHandoff, takeImageHandoff } from "./handoff.ts";
 import type { ImageTarget } from "./image.ts";
@@ -8,8 +9,6 @@ import { imageFacts, imageOutputName, imageVerdict, KIND_NAMES, sliderSpec, targ
 import { type ImageJob, type ImageKind, imageNeedsTab } from "./image-job.ts";
 import type { FromImageWorker, ToImageWorker } from "./image-messages.ts";
 import { accepts, type JobEvent, type JobState, next, view } from "./job-state.ts";
-
-type ExtensionApi = { runtime: { getURL(path: string): string }; tabs: { create(o: { url: string }): unknown } };
 
 export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionApi | undefined }): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -121,18 +120,7 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
     showSettings(); // the size slider depends on the file
   }
 
-  input.addEventListener("change", () => input.files?.[0] && pick(input.files[0]));
-  drop.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    drop.classList.add("over");
-  });
-  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => {
-    e.preventDefault();
-    drop.classList.remove("over");
-    const f = e.dataTransfer?.files[0];
-    if (f) pick(f);
-  });
+  fileTarget(drop, input, pick);
 
   // ---- Run -----------------------------------------------------------------------
   async function start(f: File, job: ImageJob): Promise<void> {
@@ -183,15 +171,7 @@ export function initImagePanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
     verdict.querySelector("b")!.textContent = v.word;
     verdict.querySelector("span")!.textContent = v.detail;
     verdict.classList.toggle("bad", v.bad);
-    $("image-facts").replaceChildren(
-      ...imageFacts(o, file.size, msg.ms, lastTarget).flatMap(({ label, value }) => {
-        const dt = document.createElement("dt");
-        dt.textContent = label;
-        const dd = document.createElement("dd");
-        dd.textContent = value;
-        return [dt, dd];
-      }),
-    );
+    fillFacts($("image-facts"), imageFacts(o, file.size, msg.ms, lastTarget));
     $("image-result").hidden = false;
     status.textContent = "";
     const type = o.ext === ".jpg" ? "image/jpeg" : "image/png";

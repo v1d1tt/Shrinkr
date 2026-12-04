@@ -16,11 +16,14 @@ export interface ShrinkrModule {
   _sh_gzip_max(ptr: number, len: number): number;
   _sh_shr(ptr: number, len: number): number;
   _sh_unshr(ptr: number, len: number, maxOutput: number): number;
-  _sh_result_ok(result: number): number;
-  _sh_result_ptr(result: number): number;
-  _sh_result_len(result: number): number;
-  _sh_result_error(result: number): number;
-  _sh_result_free(result: number): void;
+  // The result handle (wasm/result.hpp); read it with wasm-result.ts.
+  _sh_res_ok(r: number): number;
+  _sh_res_ptr(r: number): number;
+  _sh_res_len(r: number): number;
+  _sh_res_error(r: number): number;
+  _sh_res_text(r: number): number;
+  _sh_res_num(r: number, i: number): number;
+  _sh_res_free(r: number): void;
   _sh_crc32(ptr: number, len: number): number;
   _sh_crc32_bytewise(ptr: number, len: number): number;
 }

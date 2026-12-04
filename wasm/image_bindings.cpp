@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "result.hpp"
 #include "shrinkr/jpeg.hpp"
 #include "shrinkr/png.hpp"
 #include "shrinkr/quality.hpp"
@@ -19,34 +20,8 @@
 
 namespace {
 
-struct ImgResult {
-    bool ok = false;
-    std::string error;
-    std::vector<std::uint8_t> data;
-    std::array<double, 8> num{};
-};
-
-template <typename Fn>
-void* run(Fn fn) {
-    auto* r = new (std::nothrow) ImgResult();
-    if (!r) return nullptr;
-    try {
-        fn(*r);
-    } catch (const std::bad_alloc&) {  // wasm memory ran out
-        r->ok = false;
-        r->error = "out of memory";
-        r->data.clear();
-    } catch (const std::exception& e) {
-        r->ok = false;
-        r->error = e.what();
-        r->data.clear();
-    } catch (...) {
-        r->ok = false;
-        r->error = "internal error";
-        r->data.clear();
-    }
-    return r;
-}
+using shrinkr::wasm::run;
+using ImgResult = shrinkr::wasm::Result;
 
 shrinkr::Image rgba_image(const std::uint8_t* rgba, std::size_t len, std::uint32_t w, std::uint32_t h) {
     if (std::size_t{w} * h * 4 != len || w == 0 || h == 0) throw std::invalid_argument("bad pixel buffer size");
@@ -171,11 +146,5 @@ EMSCRIPTEN_KEEPALIVE void* sh_quality(const std::uint8_t* a, const std::uint8_t*
     });
 }
 
-EMSCRIPTEN_KEEPALIVE int sh_img_ok(void* r) { return static_cast<ImgResult*>(r)->ok ? 1 : 0; }
-EMSCRIPTEN_KEEPALIVE const std::uint8_t* sh_img_ptr(void* r) { return static_cast<ImgResult*>(r)->data.data(); }
-EMSCRIPTEN_KEEPALIVE std::size_t sh_img_len(void* r) { return static_cast<ImgResult*>(r)->data.size(); }
-EMSCRIPTEN_KEEPALIVE const char* sh_img_error(void* r) { return static_cast<ImgResult*>(r)->error.c_str(); }
-EMSCRIPTEN_KEEPALIVE double sh_img_num(void* r, unsigned i) { return i < 8 ? static_cast<ImgResult*>(r)->num[i] : 0; }
-EMSCRIPTEN_KEEPALIVE void sh_img_free(void* r) { delete static_cast<ImgResult*>(r); }
 
 }  // extern "C"

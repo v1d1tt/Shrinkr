@@ -2,6 +2,7 @@
 // full tab. It never compresses or decodes anything itself: the worker does.
 import type { FromWorker, ToWorker } from "./messages.ts";
 import type { VerifyResult } from "./verify.ts";
+import { type ExtensionApi, fileTarget, fillFacts } from "./dom.ts";
 import { flags } from "./flags.ts";
 import { saveHandoff, takeHandoff } from "./handoff.ts";
 import { initImagePanel } from "./image-panel.ts";
@@ -19,9 +20,6 @@ import {
   verdict,
 } from "./format.ts";
 
-// Chrome, Edge and Safari expose `chrome`; Firefox and Safari also expose
-// `browser`. tabs.create needs no permission.
-type ExtensionApi = { runtime: { getURL(path: string): string }; tabs: { create(o: { url: string }): unknown } };
 const ext: ExtensionApi | undefined =
   (globalThis as { browser?: ExtensionApi }).browser ?? (globalThis as { chrome?: ExtensionApi }).chrome;
 
@@ -80,18 +78,6 @@ initMediaPanel({ inTab, ext });
 const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
 let jobId = 0;
 
-function fillFacts(dl: HTMLElement, facts: { label: string; value: string }[]): void {
-  dl.replaceChildren(
-    ...facts.flatMap(({ label, value }) => {
-      const dt = document.createElement("dt");
-      dt.textContent = label;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      return [dt, dd];
-    }),
-  );
-}
-
 function showVerdict(el: HTMLElement, r: VerifyResult, selfCheck: boolean): void {
   const v = verdict(r, selfCheck);
   el.querySelector("b")!.textContent = v.word;
@@ -105,25 +91,6 @@ function showHash(el: HTMLElement, label: string, hash: string | undefined): voi
   const b = document.createElement("b");
   b.textContent = hash;
   el.replaceChildren(label, document.createElement("br"), b);
-}
-
-// Accept a file from an <input type=file> or a drop on its label.
-function fileTarget(label: HTMLLabelElement, input: HTMLInputElement, onFile: (f: File) => void): void {
-  input.addEventListener("change", () => {
-    const f = input.files?.[0];
-    if (f) onFile(f);
-  });
-  label.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    label.classList.add("over");
-  });
-  label.addEventListener("dragleave", () => label.classList.remove("over"));
-  label.addEventListener("drop", (e) => {
-    e.preventDefault();
-    label.classList.remove("over");
-    const f = e.dataTransfer?.files[0];
-    if (f) onFile(f);
-  });
 }
 
 // ---- Compress -------------------------------------------------------------

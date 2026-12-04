@@ -1,16 +1,10 @@
 // Typed access to the audio and video functions of the wasm module
 // (wasm/media_bindings.cpp), and the helpers that move bytes in and out.
 import type { ShrinkrModule } from "../shrinkr-module.ts";
+import { cString, readResult } from "../wasm-result.ts";
 
 type Ptr = number;
 export interface MediaModule extends ShrinkrModule {
-  _sh_mres_ok(r: Ptr): number;
-  _sh_mres_ptr(r: Ptr): Ptr;
-  _sh_mres_len(r: Ptr): number;
-  _sh_mres_error(r: Ptr): Ptr;
-  _sh_mres_text(r: Ptr): Ptr;
-  _sh_mres_free(r: Ptr): void;
-
   _sh_flac_create(head: Ptr, len: number, fileSize: number): Ptr;
   _sh_flac_error(j: Ptr): Ptr;
   _sh_flac_data_offset(j: Ptr): number;
@@ -54,11 +48,7 @@ export interface MediaModule extends ShrinkrModule {
   _sh_mp4_opus_entry(channels: number, head: Ptr, len: number): Ptr;
 }
 
-export function cString(mod: ShrinkrModule, ptr: Ptr): string {
-  let end = ptr;
-  while (mod.HEAPU8[end] !== 0) end++;
-  return new TextDecoder().decode(mod.HEAPU8.subarray(ptr, end));
-}
+export { cString };
 
 // Copy `bytes` into wasm memory for the length of `fn`.
 export function withBytes<T>(mod: ShrinkrModule, bytes: Uint8Array, fn: (ptr: Ptr) => T): T {
@@ -80,15 +70,9 @@ export interface Taken {
 // Read a Result handle (bytes and text are copied out), free it, and throw
 // its error if it failed.
 export function takeResult(mod: MediaModule, r: Ptr): Taken {
-  if (r === 0) throw new Error("Out of memory");
-  try {
-    if (mod._sh_mres_ok(r) !== 1) throw new Error(cString(mod, mod._sh_mres_error(r)));
-    const ptr = mod._sh_mres_ptr(r);
-    // slice() copies: wasm memory can move when it grows.
-    return { data: mod.HEAPU8.slice(ptr, ptr + mod._sh_mres_len(r)), text: cString(mod, mod._sh_mres_text(r)) };
-  } finally {
-    mod._sh_mres_free(r);
-  }
+  const x = readResult(mod, r);
+  if (!x.ok) throw new Error(x.error);
+  return { data: x.data, text: x.text };
 }
 
 // A Float64Array view must start at a multiple of 8 in wasm memory.

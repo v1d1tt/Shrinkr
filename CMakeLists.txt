@@ -57,7 +57,7 @@ if(EMSCRIPTEN)
     target_compile_options(shrinkr_core PRIVATE -msimd128)
   endif()
   # Browser build: shrinkr.mjs (ES module factory) + shrinkr.wasm.
-  add_executable(shrinkr_wasm wasm/bindings.cpp wasm/media_bindings.cpp wasm/image_bindings.cpp)
+  add_executable(shrinkr_wasm wasm/result.cpp wasm/bindings.cpp wasm/media_bindings.cpp wasm/image_bindings.cpp)
   target_link_libraries(shrinkr_wasm PRIVATE shrinkr_core)
   target_compile_options(shrinkr_wasm PRIVATE ${SHRINKR_WARNINGS})
   set_target_properties(shrinkr_wasm PROPERTIES OUTPUT_NAME shrinkr SUFFIX ".mjs")
@@ -68,7 +68,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1
     -sMAXIMUM_MEMORY=4GB
     -sFILESYSTEM=0
-    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_gzip_max,_sh_shr,_sh_unshr,_sh_result_ok,_sh_result_ptr,_sh_result_len,_sh_result_error,_sh_result_free,_sh_crc32,_sh_crc32_bytewise
+    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_gzip_max,_sh_shr,_sh_unshr,_sh_crc32,_sh_crc32_bytewise
     -sEXPORTED_RUNTIME_METHODS=HEAPU8
   )
   return()
