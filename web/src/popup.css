@@ -150,7 +150,18 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
 .compare tbody th { text-align: left; color: var(--muted); }
 .compare td { font-family: var(--mono); width: 38%; }
 .compare tbody tr:first-child > * { padding-top: 6px; }
-.compare td.win { color: var(--rust); font-weight: 600; }
+
+/* Size bars: each result against the original (full width = 100 %). */
+.bars { margin: 4px 0 10px; }
+.barrow { display: grid; grid-template-columns: 44px 1fr 92px; align-items: center; gap: 8px; margin: 6px 0; }
+.barrow b { font: 600 13px var(--mono); }
+.track { height: 14px; border: 1px solid var(--rule); position: relative; }
+.fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); }
+.barrow .num { font: 13px var(--mono); text-align: right; }
+.barrow.win .fill { background: var(--rust); }
+.barrow.win .num { color: var(--rust); font-weight: 600; }
+.scale { display: grid; grid-template-columns: 44px 1fr 92px; gap: 8px; font: 11px var(--mono); color: var(--muted); }
+.scale > span:nth-child(2) { display: flex; justify-content: space-between; }
 .compare td.bad { text-decoration: underline wavy var(--rust); }
 
 .status { margin: 0 14px; min-height: 1em; font-size: 12px; color: var(--muted); }
