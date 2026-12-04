@@ -11,7 +11,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 
 - **`.gz`, max mode:** a binary-tree match finder, optimal parsing as a shortest path with 5 cost-model passes, and block splitting. 8.2 % smaller than `gzip -9` on the Canterbury Corpus, within 0.2 % of zopfli, and still a normal `.gz`.
 - **`.shr`:** SA-IS suffix array (linear time), Burrows-Wheeler transform, move-to-front, zero-run coding and rANS with up to 16 frequency tables per block; a CRC-32 per block ([format](docs/adr/0004-shr-file-format.md)). Smaller than `bzip2 -9` in total.
 - **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any file against any original, including `.gz` files made by other tools.
-- **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed).
+- **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed); if no tab takes it, the next Shrinkr page deletes it after one minute.
 - **Checks:** the system `gunzip` and zlib open our `.gz` files in both modes; our decoder opens zlib's output at every level; SA-IS is checked against a naive suffix sort; both decoders are fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
 - **Images, PNG lossless:** my own PNG reader and writer. The writer tries the lossless reductions (no alpha when it is always 255, gray, a palette in two orders, the smallest bit depth, a key colour instead of an alpha channel, no metadata) and eight row-filter strategies, then compresses the best two with max mode. The pixels match the input exactly; within 1.8 % of `zopflipng -m` on three test images, and smaller on the photo.
 - **Images, PNG lossy:** a palette of 2-256 colours from median cut and k-means, nearest colours from a k-d tree, Floyd-Steinberg dithering.
@@ -20,7 +20,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 
 - **FLAC check:** my own FLAC decoder reads the new file back (every CRC-8, CRC-16 and the MD5) and compares the samples with the WAV by SHA-256. The media tab also checks any `.flac` against its WAV.
 - **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
 - **MP4 fast start, lossless:** my C++ muxer works out the `moov` size first, so `moov` goes before the media data and the file can play while it downloads. With no re-encode, every frame stays the same (checked with FFmpeg); the output is made of slices of the input file, so nothing is copied.
-- **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
+- **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC, WAV header and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
 - **Release:** a version tag (`v0.1.0`) starts a workflow that builds the four browsers and attaches `shrinkr-chrome.zip`, `shrinkr-edge.zip`, `shrinkr-firefox.zip` and `shrinkr-safari.zip` (plus a source ZIP for store reviewers) to a [GitHub Release](https://github.com/v1d1tt/Shrinkr/releases). The workflow stops if the tag does not match the manifest version.
 - "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari.
 
@@ -212,7 +212,8 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | C++ unit tests and round-trip property tests on random inputs | GoogleTest 1.18 | `npm run core:test` |
 | Differential: system `gunzip` and zlib open our `.gz` (fast and max mode); our decoder opens zlib's output at levels 0-9 and every strategy | CTest + zlib (tests only) | `npm run core:test` |
 | The same C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer | clang | CI |
-| Fuzzing the `.gz`, `.shr`, FLAC and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Fuzzing the `.gz`, `.shr`, FLAC (with the WAV header reader) and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| The WAV reader in the real wasm module (32-bit `size_t`): a chunk size that wraps the offset ends with an error, not an endless loop | Vitest 5.1 (worker thread with a time limit) | `npm test` |
 | Differential: `flac -t` accepts our FLAC (CRCs and MD5); `flac -d` of ours and our decoder on `flac -8` output give back the exact samples; size within 2 % of `flac -8` | CTest + xiph flac | `npm run core:test` |
 | Differential: FFmpeg makes MP4s (B-frames, AAC, Opus, video only); our fast-start remux decodes to the same frames (framemd5) with moov first | CTest + FFmpeg | `npm run core:test` |
 | Fuzzing the `.gz`, `.shr` and PNG readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
@@ -224,6 +225,7 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | TypeScript, and the real wasm module checked with Node's zlib | Vitest 5.1 | `npm test` |
 | The job state machine of the compress, verify and image panels: every state against every event, in a table | Vitest 5.1 | `npm test` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off | Playwright 1.65 | `npm run e2e` |
+| End to end: a hand-off that no tab took is deleted from IndexedDB when a page loads | Playwright 1.65 | `npm run e2e` |
 | End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
 | Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |

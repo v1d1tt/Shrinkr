@@ -1,7 +1,9 @@
 // Hand a picked file from the popup to the tab it opens. Extension pages
 // share one origin, so both see the same IndexedDB; a File is stored as a
 // structured clone (no copy into an ArrayBuffer here). No permission is
-// needed. The tab takes the entry once and deletes it.
+// needed. The tab takes the entry once and deletes it. An entry that no
+// tab takes (the tab never opened, or closed first) is deleted by the next
+// page that loads, once it is older than HANDOFF_MAX_AGE_MS.
 import type { ImageJob } from "./image-job.ts";
 import type { GzMode } from "./jobs.ts";
 
@@ -41,8 +43,35 @@ function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequ
   );
 }
 
+// A tab opens within a second or two; one minute leaves room for a slow start.
+export const HANDOFF_MAX_AGE_MS = 60_000;
+
 export async function saveHandoff(h: Handoff, key = KEY): Promise<void> {
-  await run("readwrite", (s) => s.put(h, key));
+  await run("readwrite", (s) => s.put({ ...h, savedAt: Date.now() }, key));
+}
+
+// Delete every entry saved more than `maxAge` ms ago (or with no time).
+export async function clearStaleHandoffs(maxAge = HANDOFF_MAX_AGE_MS): Promise<void> {
+  const db = await open();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    const req = tx.objectStore(STORE).openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      const savedAt = (cursor.value as { savedAt?: number }).savedAt;
+      if (typeof savedAt !== "number" || Date.now() - savedAt > maxAge) cursor.delete();
+      cursor.continue();
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
 }
 
 // The waiting file, or undefined. Removes it, so it is used once.
@@ -60,7 +89,7 @@ export interface MediaHandoff {
 const MEDIA_KEY = "media";
 
 export async function saveMediaHandoff(h: MediaHandoff): Promise<void> {
-  await run("readwrite", (s) => s.put(h, MEDIA_KEY));
+  await run("readwrite", (s) => s.put({ ...h, savedAt: Date.now() }, MEDIA_KEY));
 }
 
 export async function takeMediaHandoff(): Promise<MediaHandoff | undefined> {

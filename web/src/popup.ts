@@ -4,7 +4,7 @@ import type { FromWorker, ToWorker } from "./messages.ts";
 import type { VerifyResult } from "./verify.ts";
 import { type ExtensionApi, fileTarget, fillFacts } from "./dom.ts";
 import { flags } from "./flags.ts";
-import { saveHandoff, takeHandoff } from "./handoff.ts";
+import { clearStaleHandoffs, saveHandoff, takeHandoff } from "./handoff.ts";
 import { initImagePanel } from "./image-panel.ts";
 import { type GzMode, needsTab } from "./jobs.ts";
 import { accepts, type JobEvent, type JobState, next, view } from "./job-state.ts";
@@ -24,6 +24,10 @@ const ext: ExtensionApi | undefined =
   (globalThis as { browser?: ExtensionApi }).browser ?? (globalThis as { chrome?: ExtensionApi }).chrome;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// A file handed to a tab that never took it must not stay on disk. A fresh
+// hand-off (this tab's own) is younger than the limit and is kept.
+void clearStaleHandoffs();
 
 // ---- Open in tab ---------------------------------------------------------
 const openTab = $<HTMLButtonElement>("open-tab");

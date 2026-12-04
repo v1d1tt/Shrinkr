@@ -425,6 +425,16 @@ TEST(Wav, RejectsFloatAndBadSizes) {
     EXPECT_FALSE(flac::parse_wav(Bytes{'R', 'I', 'F', 'F'}, 4).ok);
 }
 
+// A chunk size near 4 GiB: 20 + size wraps to 12 in 32-bit size_t (wasm),
+// which looped forever. The reader must stop with an error.
+TEST(Wav, HugeChunkSizeEndsWithAnError) {
+    Bytes w{'R', 'I', 'F', 'F', 56, 0, 0, 0, 'W', 'A', 'V', 'E', 'J', 'U', 'N', 'K', 0xF8, 0xFF, 0xFF, 0xFF};
+    w.resize(64, 0);
+    const auto info = flac::parse_wav(w, w.size());
+    EXPECT_FALSE(info.ok);
+    EXPECT_EQ(info.error, "no WAV fmt chunk");
+}
+
 TEST(Wav, EightBitIsUnsigned) {
     Bytes w = wav_header(1, 1, 8000, 8, 4);
     w.insert(w.end(), {0, 128, 255, 129});
