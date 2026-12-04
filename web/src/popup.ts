@@ -2,10 +2,12 @@
 // full tab. It never compresses or decodes anything itself: the worker does.
 import type { FromWorker, ToWorker } from "./messages.ts";
 import type { VerifyResult } from "./verify.ts";
+import { type ExtensionApi, fileTarget, fillFacts } from "./dom.ts";
 import { flags } from "./flags.ts";
 import { saveHandoff, takeHandoff } from "./handoff.ts";
 import { initImagePanel } from "./image-panel.ts";
 import { type GzMode, needsTab } from "./jobs.ts";
+import { accepts, type JobEvent, type JobState, next, view } from "./job-state.ts";
 import { initMediaPanel } from "./media-panel.ts";
 import {
   describeGzip,
@@ -18,9 +20,6 @@ import {
   verdict,
 } from "./format.ts";
 
-// Chrome, Edge and Safari expose `chrome`; Firefox and Safari also expose
-// `browser`. tabs.create needs no permission.
-type ExtensionApi = { runtime: { getURL(path: string): string }; tabs: { create(o: { url: string }): unknown } };
 const ext: ExtensionApi | undefined =
   (globalThis as { browser?: ExtensionApi }).browser ?? (globalThis as { chrome?: ExtensionApi }).chrome;
 
@@ -79,18 +78,6 @@ initMediaPanel({ inTab, ext });
 const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
 let jobId = 0;
 
-function fillFacts(dl: HTMLElement, facts: { label: string; value: string }[]): void {
-  dl.replaceChildren(
-    ...facts.flatMap(({ label, value }) => {
-      const dt = document.createElement("dt");
-      dt.textContent = label;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      return [dt, dd];
-    }),
-  );
-}
-
 function showVerdict(el: HTMLElement, r: VerifyResult, selfCheck: boolean): void {
   const v = verdict(r, selfCheck);
   el.querySelector("b")!.textContent = v.word;
@@ -106,37 +93,24 @@ function showHash(el: HTMLElement, label: string, hash: string | undefined): voi
   el.replaceChildren(label, document.createElement("br"), b);
 }
 
-// Accept a file from an <input type=file> or a drop on its label.
-function fileTarget(label: HTMLLabelElement, input: HTMLInputElement, onFile: (f: File) => void): void {
-  input.addEventListener("change", () => {
-    const f = input.files?.[0];
-    if (f) onFile(f);
-  });
-  label.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    label.classList.add("over");
-  });
-  label.addEventListener("dragleave", () => label.classList.remove("over"));
-  label.addEventListener("drop", (e) => {
-    e.preventDefault();
-    label.classList.remove("over");
-    const f = e.dataTransfer?.files[0];
-    if (f) onFile(f);
-  });
-}
-
 // ---- Compress -------------------------------------------------------------
 const fileInput = $<HTMLInputElement>("file");
 const compressBtn = $<HTMLButtonElement>("compress");
 const downloads = { gz: $<HTMLAnchorElement>("download"), shr: $<HTMLAnchorElement>("download-shr") };
 const status = $<HTMLParagraphElement>("status");
-let file: File | undefined;
-let compressJob = 0;
-let compressMode: GzMode = "fast";  // the mode of the job in flight
+// The compress job's state (job-state.ts). After a result, the button
+// starts a new file instead of compressing the same file again.
+let compress: JobState<File> = { kind: "empty" };
+let compressMode: GzMode = "fast"; // the mode of the job in flight
 const downloadUrls: string[] = [];
-// After a result, the left button starts a new file instead of compressing
-// the same file again.
-let showingResult = false;
+
+function setCompress(e: JobEvent<File>): void {
+  compress = next(compress, e);
+  const v = view(compress, { afterDone: "new file" });
+  compressBtn.textContent = v.label === "new file" ? "new file" : "compress";
+  compressBtn.disabled = v.disabled;
+  $("again-hint").hidden = compress.kind !== "done";
+}
 
 const modeHints: Record<GzMode, string> = {
   fast: "lazy matching",
@@ -152,18 +126,10 @@ function setMode(mode: GzMode): void {
 document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((radio) =>
   radio.addEventListener("change", () => {
     setMode(selectedMode());
-    if (showingResult) {
-      clearResult();
-      setShowingResult(false);
-    }
+    if (compress.kind === "done" || compress.kind === "failed") clearResult();
+    setCompress({ type: "settings" });
   }),
 );
-
-function setShowingResult(on: boolean): void {
-  showingResult = on;
-  compressBtn.textContent = on ? "new file" : "compress";
-  $("again-hint").hidden = !on;
-}
 
 function clearResult(): void {
   $("result").hidden = true;
@@ -176,35 +142,35 @@ function clearResult(): void {
 }
 
 function pickFile(f: File): void {
-  file = f;
   $("drop-hint").hidden = true;
   $("file-line").hidden = false;
   $("file-name").textContent = f.name;
   $("file-size").textContent = formatBytes(f.size);
-  compressBtn.disabled = false;
   clearResult();
-  setShowingResult(false);
+  setCompress({ type: "input", input: f }); // drops a job in flight
 }
 fileTarget($<HTMLLabelElement>("drop"), fileInput, pickFile);
 
 async function startCompress(f: File, mode: GzMode): Promise<void> {
   clearResult();
-  compressBtn.disabled = true;
+  const id = ++jobId;
+  setCompress({ type: "start", id });
+  compressMode = mode;
   status.textContent = mode === "max" ? "Compressing (max mode and .shr)…" : "Compressing…";
   const buf = await f.arrayBuffer();
-  compressJob = ++jobId;
-  compressMode = mode;
-  const msg: ToWorker = { type: "compress", id: compressJob, buf, mode };
+  if (!accepts(compress, id)) return; // a new file was picked while reading
+  const msg: ToWorker = { type: "compress", id, buf, mode };
   worker.postMessage(msg, [buf]);
 }
 
 compressBtn.addEventListener("click", async () => {
-  if (showingResult) {
+  if (compress.kind === "done") {
     fileInput.value = "";
     fileInput.click();
     return;
   }
-  if (!file) return;
+  if (compress.kind !== "ready" && compress.kind !== "failed") return;
+  const file = compress.input;
   const mode = selectedMode();
   if (ext && needsTab(mode, file.size, inTab)) {
     // A long job in a popup stops when the popup loses focus: hand the file
@@ -267,7 +233,6 @@ function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File, mod
 
   setDownload(downloads.gz, gz, "application/gzip", outputName(f.name));
   setDownload(downloads.shr, shr, "application/octet-stream", outputName(f.name, ".shr"));
-  setShowingResult(true);
 }
 
 // A tab opened for a long job: take the file the popup handed over.
@@ -286,9 +251,17 @@ if (inTab && new URLSearchParams(location.search).get("job") === "handoff") {
 // ---- Verify ---------------------------------------------------------------
 const verifyBtn = $<HTMLButtonElement>("verify");
 const verifyStatus = $<HTMLParagraphElement>("verify-status");
-let packedFile: File | undefined;
-let originalFile: File | undefined;
-let verifyJob = 0;
+interface VerifyInput {
+  packed?: File;
+  original?: File;
+}
+let verifyState: JobState<VerifyInput> = { kind: "empty" };
+let verifyInput: VerifyInput = {};
+
+function setVerify(e: JobEvent<VerifyInput>): void {
+  verifyState = next(verifyState, e);
+  verifyBtn.disabled = view(verifyState, { afterDone: "run", canRun: (i) => !!(i.packed && i.original) }).disabled;
+}
 
 function pickedLine(el: HTMLElement, f: File): void {
   const strong = document.createElement("strong");
@@ -298,31 +271,33 @@ function pickedLine(el: HTMLElement, f: File): void {
   el.replaceChildren(strong, size);
 }
 
-function verifyInputsChanged(): void {
+function verifyInputChanged(change: VerifyInput): void {
+  verifyInput = { ...verifyInput, ...change };
   $("verify-result").hidden = true;
   verifyStatus.textContent = "";
-  verifyBtn.disabled = !(packedFile && originalFile);
+  setVerify({ type: "input", input: verifyInput }); // drops a job in flight
 }
 
 fileTarget($<HTMLLabelElement>("drop-gz"), $<HTMLInputElement>("file-gz"), (f) => {
-  packedFile = f;
   pickedLine($("gz-line"), f);
-  verifyInputsChanged();
+  verifyInputChanged({ packed: f });
 });
 fileTarget($<HTMLLabelElement>("drop-original"), $<HTMLInputElement>("file-original"), (f) => {
-  originalFile = f;
   pickedLine($("original-line"), f);
-  verifyInputsChanged();
+  verifyInputChanged({ original: f });
 });
 
 verifyBtn.addEventListener("click", async () => {
+  if (verifyState.kind === "empty" || verifyState.kind === "running") return;
+  const { packed: packedFile, original: originalFile } = verifyState.input;
   if (!packedFile || !originalFile) return;
-  verifyBtn.disabled = true;
+  const id = ++jobId;
+  setVerify({ type: "start", id });
   $("verify-result").hidden = true;
   verifyStatus.textContent = "Decoding and comparing…";
   const [packed, original] = await Promise.all([packedFile.arrayBuffer(), originalFile.arrayBuffer()]);
-  verifyJob = ++jobId;
-  const msg: ToWorker = { type: "verify", id: verifyJob, packed, original };
+  if (!accepts(verifyState, id)) return; // an input changed while reading
+  const msg: ToWorker = { type: "verify", id, packed, original };
   worker.postMessage(msg, [packed, original]);
 });
 
@@ -338,23 +313,28 @@ function showVerified(msg: Extract<FromWorker, { type: "verified" }>): void {
   showHash($("verify-hash-original"), "Original SHA-256", r.originalSha256);
   $("verify-result").hidden = false;
   verifyStatus.textContent = "";
-  verifyBtn.disabled = false;
 }
 
 // ---- Worker replies ---------------------------------------------------------
+// A reply counts only for the job in flight (job-state.ts); any other id is
+// an older job whose input was replaced.
 worker.onmessage = (event: MessageEvent<FromWorker>) => {
   const msg = event.data;
-  if (msg.id === compressJob && file) {
-    compressBtn.disabled = false;
-    if (msg.type === "error") status.textContent = `Error: ${msg.message}`;
-    else if (msg.type === "done") showCompressed(msg, file, compressMode);
-  } else if (msg.id === verifyJob) {
+  if (accepts(compress, msg.id)) {
+    if (msg.type === "error") {
+      status.textContent = `Error: ${msg.message}`;
+      setCompress({ type: "reply", id: msg.id, ok: false, message: msg.message });
+    } else if (msg.type === "done") {
+      showCompressed(msg, compress.input, compressMode);
+      setCompress({ type: "reply", id: msg.id, ok: true });
+    }
+  } else if (accepts(verifyState, msg.id)) {
     if (msg.type === "error") {
       verifyStatus.textContent = `Error: ${msg.message}`;
-      verifyBtn.disabled = false;
+      setVerify({ type: "reply", id: msg.id, ok: false, message: msg.message });
     } else if (msg.type === "verified") {
       showVerified(msg);
+      setVerify({ type: "reply", id: msg.id, ok: true });
     }
   }
-  // Any other id is an older job whose input was replaced: ignore it.
 };

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "result.hpp"
 #include "shrinkr/flac.hpp"
 #include "shrinkr/md5.hpp"
 #include "shrinkr/mp4.hpp"
@@ -21,20 +22,8 @@ namespace {
 namespace flac = shrinkr::flac;
 namespace mp4 = shrinkr::mp4;
 
-// A result with bytes or an error text.
-struct Result {
-    bool ok = false;
-    std::string error;
-    std::vector<std::uint8_t> data;
-    std::string text;  // JSON or a note
-};
-
-Result* fail(Result* r, const char* what) {
-    r->ok = false;
-    r->error = what;
-    r->data.clear();
-    return r;
-}
+using shrinkr::wasm::fail;
+using Result = shrinkr::wasm::Result;
 
 std::string json_string(const std::string& s) {
     std::string out = "\"";
@@ -83,12 +72,6 @@ extern "C" {
 
 // ---- Results ----------------------------------------------------------------
 
-EMSCRIPTEN_KEEPALIVE int sh_mres_ok(Result* r) { return r->ok ? 1 : 0; }
-EMSCRIPTEN_KEEPALIVE const std::uint8_t* sh_mres_ptr(Result* r) { return r->data.data(); }
-EMSCRIPTEN_KEEPALIVE std::size_t sh_mres_len(Result* r) { return r->data.size(); }
-EMSCRIPTEN_KEEPALIVE const char* sh_mres_error(Result* r) { return r->error.c_str(); }
-EMSCRIPTEN_KEEPALIVE const char* sh_mres_text(Result* r) { return r->text.c_str(); }
-EMSCRIPTEN_KEEPALIVE void sh_mres_free(Result* r) { delete r; }
 
 // ---- FLAC -------------------------------------------------------------------------
 

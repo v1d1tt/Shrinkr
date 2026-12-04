@@ -1,6 +1,7 @@
 // Calls into the image code of the wasm module (wasm/image_bindings.cpp).
 // No DOM here, so Vitest runs it in Node against the real module.
 import type { ShrinkrModule } from "./shrinkr-module.ts";
+import { readResult } from "./wasm-result.ts";
 
 // The image functions; they are exported with EMSCRIPTEN_KEEPALIVE.
 export interface ImageFns {
@@ -11,12 +12,6 @@ export interface ImageFns {
   _sh_jpeg(ptr: number, len: number, w: number, h: number, kind: number, value: number): number;
   _sh_png_same(a: number, alen: number, b: number, blen: number): number;
   _sh_quality(a: number, b: number, len: number, w: number, h: number): number;
-  _sh_img_ok(r: number): number;
-  _sh_img_ptr(r: number): number;
-  _sh_img_len(r: number): number;
-  _sh_img_error(r: number): number;
-  _sh_img_num(r: number, i: number): number;
-  _sh_img_free(r: number): void;
 }
 export type ImageModule = ShrinkrModule & ImageFns;
 
@@ -40,7 +35,6 @@ export function isJpeg(b: Uint8Array): boolean {
 // result handle (ok flag, bytes, numbers or error text) and free it all.
 export function callImg(mod: ImageModule, inputs: Uint8Array[], fn: (ptrs: number[]) => number): ImgResult {
   const ptrs: number[] = [];
-  let r = 0;
   try {
     for (const input of inputs) {
       const p = mod._malloc(Math.max(1, input.length));
@@ -48,24 +42,11 @@ export function callImg(mod: ImageModule, inputs: Uint8Array[], fn: (ptrs: numbe
       ptrs.push(p);
       mod.HEAPU8.set(input, p);
     }
-    r = fn(ptrs);
-    if (r === 0) return { ok: false, error: "out of memory" };
-    if (mod._sh_img_ok(r) !== 1) return { ok: false, error: cString(mod, mod._sh_img_error(r)) };
-    const p = mod._sh_img_ptr(r);
-    // slice() copies: wasm memory can move when it grows.
-    const data = mod.HEAPU8.slice(p, p + mod._sh_img_len(r));
-    const num = Array.from({ length: 8 }, (_, i) => mod._sh_img_num(r, i));
-    return { ok: true, data, num };
+    const r = readResult(mod, fn(ptrs));
+    return r.ok ? { ok: true, data: r.data, num: r.num } : r;
   } finally {
-    if (r !== 0) mod._sh_img_free(r);
     for (const p of ptrs) mod._free(p);
   }
-}
-
-function cString(mod: ImageModule, ptr: number): string {
-  let end = ptr;
-  while (mod.HEAPU8[end] !== 0) end++;
-  return new TextDecoder().decode(mod.HEAPU8.subarray(ptr, end));
 }
 
 function orThrow(r: ImgResult): { data: Uint8Array; num: number[] } {

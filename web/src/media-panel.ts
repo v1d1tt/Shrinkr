@@ -3,9 +3,8 @@
 // worker; the type comes from the file's first bytes.
 import type { Fact, FromMedia, MediaJob, ToMedia } from "./media/messages.ts";
 import type { MediaKind } from "./media/sniff.ts";
+import { type ExtensionApi, fileTarget, fillFacts as fillLines } from "./dom.ts";
 import { saveMediaHandoff, takeMediaHandoff } from "./handoff.ts";
-
-type ExtensionApi = { runtime: { getURL(path: string): string }; tabs: { create(o: { url: string }): unknown } };
 
 type Mode = "flac" | "m4a" | "flac-check" | "remux" | "video";
 
@@ -34,32 +33,10 @@ const MODES: Record<MediaKind, ModeSpec[]> = {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+// An empty list hides its <dl>.
 function fillFacts(dl: HTMLElement, facts: Fact[]): void {
-  dl.replaceChildren(
-    ...facts.flatMap(({ label, value }) => {
-      const dt = document.createElement("dt");
-      dt.textContent = label;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      return [dt, dd];
-    }),
-  );
+  fillLines(dl, facts);
   dl.hidden = facts.length === 0;
-}
-
-function onFile(label: HTMLLabelElement, input: HTMLInputElement, use: (f: File) => void): void {
-  input.addEventListener("change", () => input.files?.[0] && use(input.files[0]));
-  label.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    label.classList.add("over");
-  });
-  label.addEventListener("dragleave", () => label.classList.remove("over"));
-  label.addEventListener("drop", (e) => {
-    e.preventDefault();
-    label.classList.remove("over");
-    const f = e.dataTransfer?.files[0];
-    if (f) use(f);
-  });
 }
 
 function fileLine(el: HTMLElement, f: File): void {
@@ -180,12 +157,17 @@ export function initMediaPanel({ inTab, ext }: { inTab: boolean; ext: ExtensionA
     status.textContent = "Reading the file…";
     post({ type: "inspect", file: f });
   }
-  onFile($<HTMLLabelElement>("drop-media"), $<HTMLInputElement>("file-media"), (f) => {
+  fileTarget($<HTMLLabelElement>("drop-media"), $<HTMLInputElement>("file-media"), (f) => {
     autoStart = undefined;
     pick(f);
   });
 
-  onFile($<HTMLLabelElement>("drop-media-wav"), $<HTMLInputElement>("file-media-wav"), (f) => {
+  fileTarget($<HTMLLabelElement>("drop-media-wav"), $<HTMLInputElement>("file-media-wav"), (f) => {
+    // A new WAV drops a check in flight: its result would be for the old WAV.
+    if (running) worker.postMessage({ type: "cancel", id: running } as ToMedia);
+    running = 0;
+    bar.hidden = true;
+    status.textContent = "";
     wav = f;
     fileLine($("media-wav-line"), f);
     clearResult();
