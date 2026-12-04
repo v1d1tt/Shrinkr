@@ -32,6 +32,8 @@ for (const family of ["ibm-plex-sans", "ibm-plex-mono"]) {
     const name = `${family}-latin-${weight}-normal.woff2`;
     cpSync(join(root, "node_modules/@fontsource", family, "files", name), join(stage, "fonts", name));
   }
+  // The SIL Open Font License 1.1 must ship with the fonts.
+  cpSync(join(root, "node_modules/@fontsource", family, "LICENSE"), join(stage, "fonts", `${family}-LICENSE.txt`));
 }
 
 const base = JSON.parse(readFileSync(join(root, "web/manifests/base.json"), "utf8"));
