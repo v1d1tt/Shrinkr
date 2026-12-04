@@ -1,0 +1,50 @@
+name: Release
+
+# Push a tag such as v0.2.0 (it must match "version" in web/manifests/base.json).
+# This builds the four browser folders and attaches four ZIPs (plus the source ZIP for store reviewers) to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the release and upload the ZIPs
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 7.0.1
+      - name: Build wasm
+        run: |
+          emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-wasm -j
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Vitest (the real wasm module)
+        run: npx vitest run
+      - name: Build the four browser folders
+        run: node scripts/build.ts
+      - name: web-ext lint (Firefox build)
+        run: npx web-ext lint --source-dir dist/firefox --warnings-as-errors
+
+      - name: Zip each build (checks the tag against the manifest version)
+        run: scripts/package.sh "$GITHUB_REF_NAME"
+
+      - name: Create the release with four ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          dist/shrinkr-chrome.zip dist/shrinkr-edge.zip
+          dist/shrinkr-firefox.zip dist/shrinkr-safari.zip
+          dist/shrinkr-source.zip
+          --verify-tag --generate-notes --title "Shrinkr $GITHUB_REF_NAME"

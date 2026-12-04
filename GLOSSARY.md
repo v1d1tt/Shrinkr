@@ -85,3 +85,5 @@ Terms as Shrinkr uses them.
 | Fancy upsampling | Rebuilding full-size chroma from 4:2:0 with a 9/16, 3/16, 3/16, 1/16 weighting of the four nearest samples (libjpeg's default). |
 | Reference decoder | A trusted decoder from another project (libpng, libjpeg-turbo, the browser) that our files must open in. |
 | Job state | The state of one job on a panel: empty, ready, running, done or failed (`web/src/job-state.ts`). A worker reply counts only while its job is running. |
+| Release ZIP | One browser's build folder zipped for a GitHub Release (`shrinkr-<browser>.zip`), with `manifest.json` at the top. |
+| Source ZIP | The committed source at the release tag (`shrinkr-source.zip`), for store reviewers who rebuild the extension. |
