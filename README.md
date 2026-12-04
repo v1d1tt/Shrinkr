@@ -4,7 +4,7 @@ A private file compressor that runs inside your browser. Your files never leave 
 
 ## Status
 
-Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT), 4 (images) and 5 (audio and video) are done:
+Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT), 4 (images), 5 (audio and video) and 6 (release):
 
 - **Compress, two results side by side:** every file becomes a standard `.gz` and a `.shr` (my own format), and the page shows both with their size, ratio, time and check.
 - **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
@@ -21,6 +21,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). Slices 1 (walking sk
 - **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
 - **MP4 fast start, lossless:** my C++ muxer works out the `moov` size first, so `moov` goes before the media data and the file can play while it downloads. With no re-encode, every frame stays the same (checked with FFmpeg); the output is made of slices of the input file, so nothing is copied.
 - **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC, WAV header and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
+- **Release:** a version tag (`v0.1.0`) starts a workflow that builds the four browsers and attaches `shrinkr-chrome.zip`, `shrinkr-edge.zip`, `shrinkr-firefox.zip` and `shrinkr-safari.zip` (plus a source ZIP for store reviewers) to a [GitHub Release](https://github.com/v1d1tt/Shrinkr/releases). The workflow stops if the tag does not match the manifest version.
 - "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari.
 
 ### Benchmark: Canterbury Corpus
@@ -153,7 +154,34 @@ npm run build
 
 `npm run build` writes `dist/chrome`, `dist/edge`, `dist/firefox` and `dist/safari`.
 
-## Load the extension
+## Install
+
+Download the ZIP for your browser from the newest [release](https://github.com/v1d1tt/Shrinkr/releases) and unzip it. No store account and no payment are needed.
+
+| Browser | Steps |
+|---|---|
+| Chrome | Unzip `shrinkr-chrome.zip`. `chrome://extensions`, turn on Developer mode, Load unpacked, pick the folder |
+| Edge | Unzip `shrinkr-edge.zip`. `edge://extensions`, turn on Developer mode, Load unpacked, pick the folder |
+| Firefox | `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick `shrinkr-firefox.zip` (no unzip needed) |
+| Safari | Unzip `shrinkr-safari.zip`. Settings > Advanced > Show features for web developers; then Settings > Developer > Add Temporary Extension, pick the folder |
+
+Firefox Add-ons and Edge Add-ons listings are submitted for review; the text and privacy statement are in [docs/store-listing.md](docs/store-listing.md). Before each release, Safari is checked by hand with [docs/safari-check.md](docs/safari-check.md).
+
+### Make a release
+
+Raise `version` in `web/manifests/base.json` and `package.json`, merge, then push a tag (git 2.54):
+
+```bash
+git tag v0.1.0
+```
+
+```bash
+git push origin v0.1.0
+```
+
+To make the same ZIPs locally after `npm run build`: `npm run package` (Info-ZIP `zip` 3.0).
+
+## Load a local build
 
 | Browser | Steps |
 |---|---|
@@ -201,6 +229,7 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
 | End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
 | Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |
+| Safari, by hand before each release | [check list](docs/safari-check.md) | - |
 
 ## Project layout
 
@@ -212,19 +241,25 @@ wasm/            C interface that the worker calls
 web/src/         popup, worker and helpers (TypeScript)
 web/manifests/   base manifest + one change file per browser
 web/flags/       feature flags per browser
-scripts/         build.ts (esbuild + wasm + one manifest per browser), canterbury.sh, crc-bench.mjs, png-seeds.py
+scripts/         build.ts (esbuild + wasm + one manifest per browser), package.sh (release ZIPs), canterbury.sh, crc-bench.mjs, png-seeds.py
 e2e/             Playwright tests
 docs/            PRD, ADRs, learning notes
 ```
 
 ## Stack
 
-C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, WebCodecs (the browser's H.264, AAC and Opus codecs), GoogleTest 1.18, zlib, libpng, libjpeg-turbo, xiph flac and FFmpeg (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions; gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
+C++23 with CMake, Emscripten 7.0.1 (native wasm exceptions), TypeScript 7.0, esbuild 0.28, WebCodecs (the browser's H.264, AAC and Opus codecs), GoogleTest 1.18, zlib, libpng, libjpeg-turbo, xiph flac and FFmpeg (tests only), libFuzzer, Vitest 5.1, Playwright 1.65, web-ext 10.8, GitHub Actions and GitHub Releases (the `gh` CLI); gzip, zopfli, bzip2 and xz for the benchmark only. No compression library ships in the extension: every algorithm in it is in `core/`. The reasons for each choice are in [docs/adr](docs/adr) and [docs/learning](docs/learning).
+
+## License
+
+Shrinkr is under the [Mozilla Public License 2.0](LICENSE). You may use it in any project, open or closed. If you change Shrinkr's own files and share the result, those changed files must stay under MPL-2.0 and be published.
 
 ## Credits
 
 All test audio and video is made at test time by my own code (`shrinkr-cli test-wav`) or by FFmpeg's built-in test sources (`testsrc2`, `sine`); no media file is stored in the repo.
 
-The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1), bundled through Fontsource. The test images are made by code in the tests (gradients, discs, patterns, noise); the repo holds no image files.
+The benchmark files are the [Canterbury Corpus](https://corpus.canterbury.ac.nz/) (Ross Arnold and Tim Bell, University of Canterbury). `scripts/canterbury.sh` downloads them at test time; they are not stored in the repo.
+
+The page uses IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1, Copyright 2019 IBM Corp.), bundled through Fontsource; each build ships the license text in `fonts/`. The test images are made by code in the tests (gradients, discs, patterns, noise); the repo holds no image files.
 
 Shrinkr began as a team project for SSE (Society of Software Engineers), DTU. Version 2 is a solo rebuild.
