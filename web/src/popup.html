@@ -41,13 +41,18 @@
         <p class="hex" id="hex" aria-label="First bytes of the output"></p>
         <dl class="facts" id="header-facts"></dl>
         <dl class="facts" id="size-facts"></dl>
-        <table class="compare" id="compare">
+        <!-- Each size as a bar against the original (full width = 100 %). -->
+        <div class="bars" id="compare">
+          <div class="barrow" id="gz-row"><b>.gz</b><div class="track" aria-hidden="true"><div class="fill" id="gz-bar"></div></div><span class="num" id="gz-size"></span></div>
+          <div class="barrow" id="shr-row"><b>.shr</b><div class="track" aria-hidden="true"><div class="fill" id="shr-bar"></div></div><span class="num" id="shr-size"></span></div>
+          <div class="scale" aria-hidden="true"><span></span><span><span>0</span><span>original</span></span><span></span></div>
+        </div>
+        <table class="compare">
           <caption class="visually-hidden">The .gz and .shr results</caption>
           <thead>
             <tr><td></td><th scope="col">.gz <small id="gz-mode"></small></th><th scope="col">.shr</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Size</th><td id="gz-size"></td><td id="shr-size"></td></tr>
             <tr><th scope="row">Ratio</th><td id="gz-ratio"></td><td id="shr-ratio"></td></tr>
             <tr><th scope="row">Time</th><td id="gz-time"></td><td id="shr-time"></td></tr>
             <tr><th scope="row">Check</th><td id="gz-check"></td><td id="shr-check"></td></tr>

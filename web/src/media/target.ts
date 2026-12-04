@@ -66,3 +66,11 @@ export async function searchBitrate(
 export function containerOverhead(samples: number): number {
   return 4096 + samples * 20;
 }
+
+// The "Target" line under a video result: the target, and whether the
+// output fits it. The search stops at its lowest bitrate (50 kbit/s), and
+// some clips (high frame rate, much motion) are still larger there.
+export function targetFact(targetBytes: number, outputBytes: number): string {
+  const b = (n: number) => `${n.toLocaleString("en-US")} B`;
+  return outputBytes <= targetBytes ? `${b(targetBytes)}, reached` : `${b(targetBytes)}, not reached (output is ${b(outputBytes)})`;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sniffMedia } from "../src/media/sniff.ts";
-import { containerOverhead, searchBitrate } from "../src/media/target.ts";
+import { containerOverhead, searchBitrate, targetFact } from "../src/media/target.ts";
 
 const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
 
@@ -86,5 +86,17 @@ describe("dopsToOpusHead", async () => {
     const head = dopsToOpusHead(dops);
     expect(new TextDecoder().decode(head.subarray(0, 8))).toBe("OpusHead");
     expect([...head.subarray(8)]).toEqual([1, 2, 0x38, 0x01, 0x80, 0xbb, 0x00, 0x00, 0, 0, 0]);
+  });
+});
+
+describe("targetFact", () => {
+  it("says when the output fits the target", () => {
+    expect(targetFact(600_000, 590_000)).toBe("600,000 B, reached");
+    expect(targetFact(600_000, 600_000)).toBe("600,000 B, reached");
+  });
+  // A 60 fps phone clip at 50 kbit/s (the lowest bitrate) was 777,697 B for
+  // a 600,000 B target, and the page listed the target with no note.
+  it("says when the output is larger than the target", () => {
+    expect(targetFact(600_000, 777_697)).toBe("600,000 B, not reached (output is 777,697 B)");
   });
 });

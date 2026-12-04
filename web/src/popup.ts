@@ -217,6 +217,8 @@ function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File, mod
   const cells = { gz: { out: msg.gz, size: gz.length }, shr: { out: msg.shr, size: shr.length } };
   for (const [key, { out, size }] of Object.entries(cells)) {
     $(`${key}-size`).textContent = formatBytes(size);
+    // A result larger than the original fills the whole bar.
+    $(`${key}-bar`).style.width = `${f.size === 0 ? 100 : Math.min(100, (size / f.size) * 100)}%`;
     $(`${key}-ratio`).textContent = formatRatio(f.size, size);
     $(`${key}-time`).textContent = formatMs(out.ms);
     const check = $(`${key}-check`);
@@ -224,8 +226,8 @@ function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File, mod
     check.classList.toggle("bad", !out.check.match);
   }
   // The smaller result in the accent colour.
-  $("gz-size").classList.toggle("win", gz.length < shr.length);
-  $("shr-size").classList.toggle("win", shr.length < gz.length);
+  $("gz-row").classList.toggle("win", gz.length < shr.length);
+  $("shr-row").classList.toggle("win", shr.length < gz.length);
 
   // Both files must decode to the original for a MATCH.
   const failed = !msg.gz.check.match ? msg.gz.check : !msg.shr.check.match ? msg.shr.check : undefined;

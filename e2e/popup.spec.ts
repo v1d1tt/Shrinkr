@@ -22,6 +22,14 @@ test("compresses a file, checks it, and the download gunzips to the original", a
   await expect(page.locator("#gz-check")).toHaveText("MATCH");
   await expect(page.locator("#shr-check")).toHaveText("MATCH");
   await expect(page.locator("#shr-size")).toHaveText(/^[\d,]+ B$/);
+  // Size bars: each bar is the result's size as a percent of the original,
+  // and exactly one row (the smaller result) is marked.
+  for (const key of ["gz", "shr"]) {
+    const size = Number((await page.locator(`#${key}-size`).textContent())!.replace(/\D/g, ""));
+    const width = await page.locator(`#${key}-bar`).evaluate((el) => (el as HTMLElement).style.width);
+    expect(parseFloat(width)).toBeCloseTo((size / sample.length) * 100, 3);
+  }
+  await expect(page.locator(".barrow.win")).toHaveCount(1);
   await expect(page.locator("#header-facts")).toContainText("Huffman");
   await expect(page.locator("#hex b")).toHaveText(["1f", "8b", "08"]);
   // The check right after compress: our inflate decodes our output.
