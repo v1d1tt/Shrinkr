@@ -7,6 +7,7 @@ import { checkFlac, encodeFlac } from "./media/flac.ts";
 import type { Check, Fact, FromMedia, ToMedia } from "./media/messages.ts";
 import { closeMovie, type Movie, readMovie, remuxFastStart, type TrackInfo } from "./media/mp4.ts";
 import { sniffMedia } from "./media/sniff.ts";
+import { targetFact } from "./media/target.ts";
 import { reencodeToTarget } from "./media/video.ts";
 import type { MediaModule } from "./media/wasm.ts";
 
@@ -164,7 +165,7 @@ async function run(msg: Exclude<ToMedia, { type: "cancel" }>, signal: AbortSigna
         blob = r.blob;
         for (const w of want) if (w.handler === "vide") w.samples = r.frames;
         extra.push(
-          { label: "Target", value: bytes(msg.targetBytes) },
+          { label: "Target", value: targetFact(msg.targetBytes, r.blob.size) },
           { label: "Codec", value: r.codec },
           { label: "Bitrate", value: `${Math.round(r.bitrate / 1000).toLocaleString("en-US")} kbit/s` },
           { label: "Search", value: r.steps.map((s) => `${Math.round(s.bitrate / 1000)}k`).join(", ") },
