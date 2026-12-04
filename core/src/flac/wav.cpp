@@ -63,7 +63,12 @@ WavInfo parse_wav(std::span<const std::uint8_t> head, std::uint64_t file_size) {
             w.ok = true;
             return w;
         }
-        at = body + size + (size & 1u);  // chunks are padded to even sizes
+        // Chunks are padded to even sizes. Add in 64 bits: in WebAssembly
+        // size_t is 32 bits, and a size near 4 GiB would wrap `at` back to
+        // an earlier chunk and loop forever.
+        const std::uint64_t next = std::uint64_t{body} + size + (size & 1u);
+        if (next > head.size()) break;
+        at = static_cast<std::size_t>(next);
     }
     return fail(have_fmt ? "no WAV data chunk in the first part of the file" : "no WAV fmt chunk");
 }

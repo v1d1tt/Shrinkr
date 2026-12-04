@@ -1,4 +1,4 @@
-// libFuzzer target: any bytes into our FLAC decoder. An error result is the
+// libFuzzer target: any bytes into our FLAC decoder and our WAV header reader. An error result is the
 // normal outcome; a crash, a sanitizer report or a hang is a bug.
 #include <cstddef>
 #include <cstdint>
@@ -8,6 +8,9 @@
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     constexpr std::size_t kLimit = 1 << 22;  // 4 MB of PCM: keeps each run fast
+    // The WAV reader: whatever it accepts must lie inside the input.
+    const auto wav = shrinkr::flac::parse_wav({data, size}, size);
+    if (wav.ok && wav.data_offset + wav.data_size > size) __builtin_trap();
     const auto r = shrinkr::flac::decode({data, size}, kLimit);
     // Property: whatever our decoder accepts, our encoder must round-trip.
     if (r.ok && r.info.bits_per_sample <= 24 && r.info.sample_rate > 0 && !r.pcm.empty()) {
