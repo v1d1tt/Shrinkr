@@ -86,3 +86,5 @@ Terms as Shrinkr uses them.
 | Reference decoder | A trusted decoder from another project (libpng, libjpeg-turbo, the browser) that our files must open in. |
 | Job state | The state of one job on a panel: empty, ready, running, done or failed (`web/src/job-state.ts`). A worker reply counts only while its job is running. |
 | Result handle | What every wasm function returns to the page (`wasm/result.hpp`): ok flag, bytes, error text, a text and 8 numbers. `web/src/wasm-result.ts` reads it and frees it. |
+| Release ZIP | One browser's build folder zipped for a GitHub Release (`shrinkr-<browser>.zip`), with `manifest.json` at the top. |
+| Source ZIP | The committed source at the release tag (`shrinkr-source.zip`), for store reviewers who rebuild the extension. |
