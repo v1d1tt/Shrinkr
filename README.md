@@ -4,7 +4,7 @@ A private file compressor that runs inside your browser. Your files never leave 
 
 ## Demo
 
-https://github.com/user-attachments/assets/f47c5ff6-32e7-453c-91be-c774f9f1ff2a
+https://github.com/user-attachments/assets/7083a071-c94f-40b6-a718-8ddd135542c3
 
 <p>
 <img src="docs/screenshots/compress.png" width="32%" alt="Compress tab: alice29.txt as a .gz and a .shr, with size bars and a MATCH check">
