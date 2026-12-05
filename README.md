@@ -18,13 +18,14 @@ The real extension in Chrome. Left: `alice29.txt` (152,089 B) becomes a 54,369 B
 
 Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT), 4 (images), 5 (audio and video) and 6 (release):
 
-- **Compress, two results side by side:** every file becomes a standard `.gz` and a `.shr` (my own format), and the page shows both as size bars against the original, with ratio, time and check below.
+- **Compress, three results side by side:** a file becomes a standard `.gz`, a `.shr` (my own format) and a `.zip`, and the page shows them as size bars against the original, with ratio, time and check below. Several files picked at once go into one `.zip`, because `.gz` and `.shr` hold one file each.
 - **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
 - **`.gz`, max mode:** a binary-tree match finder, optimal parsing as a shortest path with 5 cost-model passes, and block splitting. 8.2 % smaller than `gzip -9` on the Canterbury Corpus, within 0.2 % of zopfli, and still a normal `.gz`.
 - **`.shr`:** SA-IS suffix array (linear time), Burrows-Wheeler transform, move-to-front, zero-run coding and rANS with up to 16 frequency tables per block; a CRC-32 per block ([format](docs/adr/0004-shr-file-format.md)). Smaller than `bzip2 -9` in total.
-- **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once; the verify tab checks any file against any original, including `.gz` files made by other tools.
+- **`.zip`:** my own ZIP writer and reader (PKWARE APPNOTE, no ZIP64, so each file and the archive stay under 4 GiB). Each file is DEFLATE from the fast or max mode above, or stored when DEFLATE would make it larger; names are UTF-8 and keep the file's date. Windows, macOS and Linux open it with no extra app.
+- **Verify:** my own decoders read `.gz` and `.shr` (chosen by the first bytes), and the page compares the result with the original by SHA-256. Every compress is checked this way at once (the `.zip` with my own ZIP reader, which checks each CRC-32, then the names, sizes and SHA-256 of all files); the verify tab checks any file against any original, including `.gz` files made by other tools.
 - **Long jobs:** max mode on a file over 2 MiB moves from the popup to a full tab before it starts, because a popup that loses focus stops its job. The file goes with it (IndexedDB, no permission needed); if no tab takes it, the next Shrinkr page deletes it after one minute.
-- **Checks:** the system `gunzip` and zlib open our `.gz` files in both modes; our decoder opens zlib's output at every level; SA-IS is checked against a naive suffix sort; both decoders are fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
+- **Checks:** the system `gunzip` and zlib open our `.gz` files in both modes; our decoder opens zlib's output at every level; SA-IS is checked against a naive suffix sort; the `.gz`, `.shr` and ZIP readers are fuzzed with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer on every PR.
 - **Images, PNG lossless:** my own PNG reader and writer. The writer tries the lossless reductions (no alpha when it is always 255, gray, a palette in two orders, the smallest bit depth, a key colour instead of an alpha channel, no metadata) and eight row-filter strategies, then compresses the best two with max mode. The pixels match the input exactly; within 1.8 % of `zopflipng -m` on three test images, and smaller on the photo.
 - **Images, PNG lossy:** a palette of 2-256 colours from median cut and k-means, nearest colours from a k-d tree, Floyd-Steinberg dithering.
 - **Images, JPEG:** a baseline encoder (YCbCr, 4:2:0, AAN DCT, zigzag, run-length) with per-image Huffman tables from package-merge (6-14 % smaller than the standard tables) and trellis quantization (+0.1 to +0.5 dB at the same file size). Target mode finds the quality for "at most N bytes" or "SSIM at least S" by binary search and lands within 5 % of a size target. Every result shows SSIM and PSNR; for JPEG they are measured on the browser's own decode of the file.
@@ -113,12 +114,13 @@ SIMD does not help here (table lookups do not vectorize), so the extension ships
 ## How it works
 
 ```
-popup.html / popup.ts      compress tab (fast | max) | verify tab | image tab, results, downloads (blob links)
+popup.html / popup.ts      compress tab (fast | max, one or more files) | verify tab | image tab, results, downloads (blob links)
         |                  max mode on a file over 2 MiB: hand the file to a tab (IndexedDB), run it there
         | ArrayBuffer (transferred, not copied)
         v
 worker.ts                  loads shrinkr.mjs once
-        |                  compress: .gz (fast: 1 MB parts; max: whole file) and .shr, then checks both
+        |                  compress: .gz (fast: 1 MB parts; max: whole file), .shr and .zip, then checks each
+        |                  several files: one .zip only (each file whole), checked file by file
         |                  verify: decodes the .gz or .shr, SHA-256 of both (Web Crypto)
         |
 media-worker.ts            media tab: WAV -> FLAC (1 MB parts) and the FLAC check; MP4 box headers, then
@@ -225,7 +227,8 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | C++ unit tests and round-trip property tests on random inputs | GoogleTest 1.18 | `npm run core:test` |
 | Differential: system `gunzip` and zlib open our `.gz` (fast and max mode); our decoder opens zlib's output at levels 0-9 and every strategy | CTest + zlib (tests only) | `npm run core:test` |
 | The same C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer | clang | CI |
-| Fuzzing the `.gz`, `.shr`, PNG, FLAC (with the WAV header reader) and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Fuzzing the `.gz`, `.shr`, ZIP, PNG, FLAC (with the WAV header reader) and MP4 readers, 60 s each per PR | libFuzzer + ASan + UBSan | CI |
+| Differential: Info-ZIP `unzip -t` and Python's `zipfile` open our ZIP (fast and max mode, stored and DEFLATE entries); our reader opens Python's ZIPs; zlib inflates each entry | CTest + unzip + Python, Vitest | `npm run core:test`, `npm test` |
 | The WAV reader in the real wasm module (32-bit `size_t`): a chunk size that wraps the offset ends with an error, not an endless loop | Vitest 5.1 (worker thread with a time limit) | `npm test` |
 | Differential: `flac -t` accepts our FLAC (CRCs and MD5); `flac -d` of ours and our decoder on `flac -8` output give back the exact samples; size within 2 % of `flac -8` | CTest + xiph flac | `npm run core:test` |
 | Differential: FFmpeg makes MP4s (B-frames, AAC, Opus, video only); our fast-start remux decodes to the same frames (framemd5) with moov first | CTest + FFmpeg | `npm run core:test` |
@@ -238,7 +241,7 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 | The job state machine of the compress, verify and image panels: every state against every event, in a table | Vitest 5.1 | `npm test` |
 | End to end: a hand-off that no tab took is deleted from IndexedDB when a page loads | Playwright 1.65 | `npm run e2e` |
 | End to end, media tab: WAV to FLAC (`flac -t` on the download), FLAC check, MP4 fast start (FFmpeg framemd5), H.264 re-encode to a target in the tab (ffprobe), WAV to M4A; the codec check page | Playwright 1.65 | `npm run e2e` |
-| End to end: load `dist/chrome`, compress (fast and max), check, both downloads, gunzip, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
+| End to end: load `dist/chrome`, compress (fast and max), check, the three downloads, gunzip and unzip, several files into one `.zip`, verify tab with `.gz` and `.shr`, popup-to-tab hand-off; image tab: lossless PNG read back by Node's zlib, a JPEG size target scored on Chrome's decode, a JPEG as input | Playwright 1.65 | `npm run e2e` |
 | Firefox manifest | web-ext 10.8 | `npm run lint:firefox` |
 | Safari, by hand before each release | [check list](docs/safari-check.md) | - |
 
@@ -246,7 +249,7 @@ Audio and video work in Safari 27 with no flag; two Safari behaviours are handle
 
 ```
 core/            C++23 library (include/, src/, tests/, fuzz/)
-cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr, flac, unflac, remux, mp4-info, test-wav, png, png-lossy, jpeg)
+cli/             shrinkr-cli, the native command-line tool (gzip, gzip-max, gunzip, shr, unshr, zip, zip-max, unzip, flac, unflac, remux, mp4-info, test-wav, png, png-lossy, jpeg)
 bench/           shrinkr-bench, the Canterbury benchmark
 wasm/            C interface that the worker calls
 web/src/         popup, worker and helpers (TypeScript)

@@ -148,7 +148,7 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
 .compare thead th { font: 600 13px var(--mono); border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
 .compare thead small { font-weight: 400; color: var(--muted); }
 .compare tbody th { text-align: left; color: var(--muted); }
-.compare td { font-family: var(--mono); width: 38%; }
+.compare td { font-family: var(--mono); width: 25%; }
 .compare tbody tr:first-child > * { padding-top: 6px; }
 
 /* Size bars: each result against the original (full width = 100 %). */
@@ -163,6 +163,13 @@ button:focus-visible, .button:focus-visible, .drop:focus-within {
 .scale { display: grid; grid-template-columns: 44px 1fr 92px; gap: 8px; font: 11px var(--mono); color: var(--muted); }
 .scale > span:nth-child(2) { display: flex; justify-content: space-between; }
 .compare td.bad { text-decoration: underline wavy var(--rust); }
+/* Several files: only the .zip column. */
+.compare.many .gz-col, .compare.many .shr-col { display: none; }
+.compare.many td { width: 50%; }
+.result .note { margin: 0 0 8px; }
+.facts.list { font-size: 12px; }
+.actions.four { gap: 6px; }
+.actions.four > * { padding-left: 2px; padding-right: 2px; font-size: 12px; }
 
 .status { margin: 0 14px; min-height: 1em; font-size: 12px; color: var(--muted); }
 .status:empty { display: none; }

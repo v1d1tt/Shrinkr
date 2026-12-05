@@ -23,10 +23,10 @@
 
     <section id="panel-compress" role="tabpanel" aria-labelledby="tab-compress">
       <label class="drop" id="drop">
-        <input type="file" id="file" class="visually-hidden">
-        <span id="drop-hint">Drop a file here or click to pick one.</span>
+        <input type="file" id="file" class="visually-hidden" multiple>
+        <span id="drop-hint">Drop files here or click to pick them.</span>
         <span id="file-line" class="file-line" hidden><strong id="file-name"></strong> <span id="file-size"></span></span>
-        <span id="again-hint" class="again-hint" hidden>Drop or click to pick another file.</span>
+        <span id="again-hint" class="again-hint" hidden>Drop or click to pick other files.</span>
       </label>
 
       <fieldset class="mode">
@@ -41,21 +41,24 @@
         <p class="hex" id="hex" aria-label="First bytes of the output"></p>
         <dl class="facts" id="header-facts"></dl>
         <dl class="facts" id="size-facts"></dl>
+        <dl class="facts list" id="file-list" hidden></dl>
         <!-- Each size as a bar against the original (full width = 100 %). -->
         <div class="bars" id="compare">
           <div class="barrow" id="gz-row"><b>.gz</b><div class="track" aria-hidden="true"><div class="fill" id="gz-bar"></div></div><span class="num" id="gz-size"></span></div>
           <div class="barrow" id="shr-row"><b>.shr</b><div class="track" aria-hidden="true"><div class="fill" id="shr-bar"></div></div><span class="num" id="shr-size"></span></div>
+          <div class="barrow" id="zip-row"><b>.zip</b><div class="track" aria-hidden="true"><div class="fill" id="zip-bar"></div></div><span class="num" id="zip-size"></span></div>
           <div class="scale" aria-hidden="true"><span></span><span><span>0</span><span>original</span></span><span></span></div>
         </div>
-        <table class="compare">
-          <caption class="visually-hidden">The .gz and .shr results</caption>
+        <p class="note" id="many-note" hidden>.gz and .shr hold one file each; several files go into one .zip.</p>
+        <table class="compare" id="compare-table">
+          <caption class="visually-hidden">The .gz, .shr and .zip results</caption>
           <thead>
-            <tr><td></td><th scope="col">.gz <small id="gz-mode"></small></th><th scope="col">.shr</th></tr>
+            <tr><td></td><th scope="col" class="gz-col">.gz <small id="gz-mode"></small></th><th scope="col" class="shr-col">.shr</th><th scope="col">.zip</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Ratio</th><td id="gz-ratio"></td><td id="shr-ratio"></td></tr>
-            <tr><th scope="row">Time</th><td id="gz-time"></td><td id="shr-time"></td></tr>
-            <tr><th scope="row">Check</th><td id="gz-check"></td><td id="shr-check"></td></tr>
+            <tr><th scope="row">Ratio</th><td id="gz-ratio" class="gz-col"></td><td id="shr-ratio" class="shr-col"></td><td id="zip-ratio"></td></tr>
+            <tr><th scope="row">Time</th><td id="gz-time" class="gz-col"></td><td id="shr-time" class="shr-col"></td><td id="zip-time"></td></tr>
+            <tr><th scope="row">Check</th><td id="gz-check" class="gz-col"></td><td id="shr-check" class="shr-col"></td><td id="zip-check"></td></tr>
           </tbody>
         </table>
         <div class="verdict" id="check-verdict"><b></b> <span></span></div>
@@ -68,6 +71,7 @@
         <button type="button" id="compress" class="ghost" disabled>compress</button>
         <a id="download" class="button solid" aria-disabled="true" aria-label="download .gz">↓ .gz</a>
         <a id="download-shr" class="button solid" aria-disabled="true" aria-label="download .shr">↓ .shr</a>
+        <a id="download-zip" class="button solid" aria-disabled="true" aria-label="download .zip">↓ .zip</a>
       </div>
     </section>
 

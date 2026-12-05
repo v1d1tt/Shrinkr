@@ -4,9 +4,12 @@
 //   shrinkr-cli gunzip <input.gz> <output>
 //   shrinkr-cli shr <input> <output.shr>
 //   shrinkr-cli unshr <input.shr> <output>
+//   shrinkr-cli zip | zip-max <output.zip> <input>...
+//   shrinkr-cli unzip <input.zip> <directory>
 //   shrinkr-cli crc-bench [megabytes]
 // Image commands (png, png-lossy, jpeg, png-same): cli/image.cpp.
 #include <chrono>
+#include <filesystem>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -19,6 +22,7 @@
 #include "shrinkr/gzip.hpp"
 #include "shrinkr/inflate.hpp"
 #include "shrinkr/shr.hpp"
+#include "shrinkr/zip.hpp"
 
 namespace {
 
@@ -28,6 +32,8 @@ int usage() {
                  "       shrinkr-cli gunzip <input.gz> <output>\n"
                  "       shrinkr-cli shr <input> <output.shr>\n"
                  "       shrinkr-cli unshr <input.shr> <output>\n"
+                 "       shrinkr-cli zip | zip-max <output.zip> <input>...\n"
+                 "       shrinkr-cli unzip <input.zip> <directory>\n"
                  "       shrinkr-cli crc-bench [megabytes]\n"
                  "       shrinkr-cli png <in.png> <out.png>\n"
                  "       shrinkr-cli png-lossy <in.png> <out.png> [colors]\n"
@@ -90,6 +96,42 @@ int shr_file(const char* in_path, const char* out_path) {
         return 1;
     }
     return write_file(out_path, shrinkr::shr_compress(data)) ? 0 : 1;
+}
+
+// Each input becomes one ZIP entry named after the file (no folders).
+int zip_files(bool max_mode, const char* out_path, char** inputs, int count) {
+    shrinkr::ZipWriter writer(max_mode);
+    for (int i = 0; i < count; ++i) {
+        bool ok = false;
+        const auto data = read_file(inputs[i], ok);
+        if (!ok) {
+            std::cerr << "cannot open " << inputs[i] << "\n";
+            return 1;
+        }
+        writer.add(std::filesystem::path(inputs[i]).filename().string(), data);
+    }
+    return write_file(out_path, writer.finish()) ? 0 : 1;
+}
+
+// Our reader: write each entry into `dir`, under its last name part only.
+int unzip_file(const char* in_path, const char* dir) {
+    bool ok = false;
+    const auto data = read_file(in_path, ok);
+    if (!ok) {
+        std::cerr << "cannot open " << in_path << "\n";
+        return 1;
+    }
+    const auto r = shrinkr::zip_read(data, std::size_t{1} << 31);
+    if (!r.ok) {
+        std::cerr << "unzip: " << r.error << "\n";
+        return 1;
+    }
+    for (const auto& e : r.entries) {
+        const auto name = std::filesystem::path(e.name).filename();
+        if (name.empty() || name == "." || name == "..") continue;
+        if (!write_file((std::filesystem::path(dir) / name).string().c_str(), e.data)) return 1;
+    }
+    return 0;
 }
 
 int unshr_file(const char* in_path, const char* out_path) {
@@ -155,8 +197,12 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string_view(argv[1]) == "crc-bench") {
         return crc_bench(argc >= 3 ? std::stoul(argv[2]) : 256);
     }
+    if (argc >= 4 && (std::string_view(argv[1]) == "zip" || std::string_view(argv[1]) == "zip-max")) {
+        return zip_files(std::string_view(argv[1]) == "zip-max", argv[2], argv + 3, argc - 3);
+    }
     if (argc != 4) return usage();
     const std::string_view cmd = argv[1];
+    if (cmd == "unzip") return unzip_file(argv[2], argv[3]);
     if (cmd == "gzip") return gzip_file(argv[2], argv[3]);
     if (cmd == "gzip-max") return gzip_max_file(argv[2], argv[3]);
     if (cmd == "shr") return shr_file(argv[2], argv[3]);
