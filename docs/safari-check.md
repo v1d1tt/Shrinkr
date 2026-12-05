@@ -41,3 +41,11 @@ Mark each line pass or fail.
 - Safari version:
 - Release tag or commit:
 - All pass? If not, write the step number and what happened.
+
+## Last run
+
+- Date: 2026-12-06
+- macOS version: 27.0.1
+- Safari version: 27.0.1 (22625.1.29.11.28)
+- Release tag or commit: b8e354d (PR #24, with the `.zip` output)
+- All pass: yes, steps 1-16, plus several files into one `.zip`.
