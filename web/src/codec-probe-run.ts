@@ -130,6 +130,8 @@ async function audioRoundTrip(codec: string): Promise<ProbeLine> {
   // AAC with no description from the encoder: build AudioSpecificConfig
   // for AAC-LC, 48 kHz, stereo (object type 2, rate index 3, 2 channels).
   if (!description && codec.startsWith("mp4a")) description = new Uint8Array([0x11, 0x90]);
+  // Safari gives a whole ES_Descriptor; the decoder wants only the config inside.
+  if (descBytes && codec.startsWith("mp4a")) description = aacConfigFromDescription(descBytes);
   dec.configure({ codec, sampleRate, numberOfChannels: 2, description });
   for (const c of chunks) dec.decode(c);
   stage = "AudioDecoder.flush";
@@ -172,4 +174,38 @@ export async function runProbe(onLine: (l: ProbeLine) => void): Promise<void> {
   if (has("AudioEncoder")) {
     for (const codec of ["mp4a.40.2", "opus"]) onLine(await guard(`audio ${codec}`, () => audioRoundTrip(codec)));
   }
+}
+
+// The AudioSpecificConfig from an AAC encoder description, as the product
+// does in C++ (mp4::aac_config_from_description). Safari gives an
+// ES_Descriptor (tag 3), with or without the 4 esds version and flag bytes;
+// Chrome gives the config itself. A cut descriptor gives an empty array.
+export function aacConfigFromDescription(d: Uint8Array): Uint8Array {
+  let at = d[0] === 0x03 ? 0 : d.length >= 5 && d[0] === 0 && d[1] === 0 && d[2] === 0 && d[3] === 0 && d[4] === 0x03 ? 4 : -1;
+  if (at < 0) return d;
+  const none = new Uint8Array(0);
+  // A descriptor: tag, then a length in up to 4 bytes of 7 bits.
+  const open = (tag: number): number => {
+    if (at >= d.length || d[at] !== tag) return -1;
+    at++;
+    let len = 0;
+    for (let i = 0; i < 4; i++) {
+      if (at >= d.length) return -1;
+      const b = d[at++];
+      len = (len << 7) | (b & 0x7f);
+      if (!(b & 0x80)) return len;
+    }
+    return -1;
+  };
+  if (open(0x03) < 0 || at + 3 > d.length) return none;
+  const flags = d[at + 2];
+  at += 3; // ES_ID and flags
+  if (flags & 0x80) at += 2;
+  if (flags & 0x40) at += 1 + (at < d.length ? d[at] : 0);
+  if (flags & 0x20) at += 2;
+  if (open(0x04) < 0) return none;
+  at += 13; // object type, stream type, buffer size, bit rates
+  const len = open(0x05);
+  if (len < 0 || at + len > d.length) return none;
+  return d.slice(at, at + len);
 }
