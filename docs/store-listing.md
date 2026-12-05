@@ -13,7 +13,7 @@ Compress files inside your browser. Nothing is uploaded: gzip, PNG, JPEG, FLAC a
 
 Shrinkr compresses files on your own computer. There is no server and no account, and the extension makes no network request.
 
-- Any file: a standard `.gz` (fast or max mode) and Shrinkr's own `.shr` format, side by side, with size, ratio and time.
+- Any file: a standard `.gz` or `.zip` (fast or max mode; several files can go into one `.zip`) and Shrinkr's own `.shr` format, side by side, with size, ratio and time.
 - Images: lossless PNG (smaller files, the same pixels), lossy PNG with a colour palette, and JPEG to a size or quality target.
 - Audio and video: WAV to FLAC (lossless), WAV or M4A to AAC or Opus, MP4 fast start, and H.264 re-encode to a target size.
 - Every result is checked: Shrinkr decodes its own output and compares it with the original (SHA-256 for lossless files, SSIM and PSNR for lossy ones).

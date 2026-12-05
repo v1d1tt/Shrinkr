@@ -4,7 +4,7 @@ A private file compressor that runs inside your browser. Your files never leave 
 
 ## Demo
 
-https://github.com/user-attachments/assets/f47c5ff6-32e7-453c-91be-c774f9f1ff2a
+https://github.com/user-attachments/assets/7083a071-c94f-40b6-a718-8ddd135542c3
 
 <p>
 <img src="docs/screenshots/compress.png" width="32%" alt="Compress tab: alice29.txt as a .gz and a .shr, with size bars and a MATCH check">
@@ -34,8 +34,8 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 
 - **Video and audio, lossy:** my C++ MP4 box parser reads only the box headers and the `moov` box (with `File.slice`, so a large file is never loaded whole) and builds the full sample table. The browser's own codecs (WebCodecs) decode and re-encode H.264; a binary search on the bitrate, measured on three short clips, fits a target size. If no bitrate fits, the result says so and gives the real size. Audio in a video is copied as it is. WAV or M4A audio becomes M4A with AAC or Opus, whichever the browser offers.
 - **MP4 fast start, lossless:** my C++ muxer works out the `moov` size first, so `moov` goes before the media data and the file can play while it downloads. With no re-encode, every frame stays the same (checked with FFmpeg); the output is made of slices of the input file, so nothing is copied.
 - **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC, WAV header and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
-- **Release:** a version tag (`v0.1.0`) starts a workflow that builds the four browsers and attaches `shrinkr-chrome.zip`, `shrinkr-edge.zip`, `shrinkr-firefox.zip` and `shrinkr-safari.zip` (plus a source ZIP for store reviewers) to a [GitHub Release](https://github.com/v1d1tt/Shrinkr/releases). The workflow stops if the tag does not match the manifest version.
-- "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari.
+- **Release:** a version tag (`v0.2.0`) starts a workflow that builds the four browsers and attaches `shrinkr-chrome.zip`, `shrinkr-edge.zip`, `shrinkr-firefox.zip` and `shrinkr-safari.zip` (plus a source ZIP for store reviewers) to a [GitHub Release](https://github.com/v1d1tt/Shrinkr/releases). The workflow stops if the tag does not match the manifest version.
+- "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari. In Safari the icon always opens a full tab, because a Safari extension popup cannot save a file (its download link does nothing) and cannot close itself; see [browser differences](#browser-differences).
 
 ### Benchmark: Canterbury Corpus
 
@@ -187,11 +187,11 @@ The listing text and privacy statement for Firefox Add-ons and Edge Add-ons are 
 Raise `version` in `web/manifests/base.json` and `package.json`, merge, then push a tag (git 2.54):
 
 ```bash
-git tag v0.1.0
+git tag v0.2.0
 ```
 
 ```bash
-git push origin v0.1.0
+git push origin v0.2.0
 ```
 
 To make the same ZIPs locally after `npm run build`: `npm run package` (Info-ZIP `zip` 3.0).
