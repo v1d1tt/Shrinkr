@@ -35,7 +35,7 @@ Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 
 - **MP4 fast start, lossless:** my C++ muxer works out the `moov` size first, so `moov` goes before the media data and the file can play while it downloads. With no re-encode, every frame stays the same (checked with FFmpeg); the output is made of slices of the input file, so nothing is copied.
 - **Media checks:** `flac -t` accepts our FLAC; FFmpeg decodes our MP4 to the same frames; the FLAC, WAV header and MP4 readers are fuzzed on every PR; a player under each result shows that the file plays in the browser you use.
 - **Release:** a version tag (`v0.2.0`) starts a workflow that builds the four browsers and attaches `shrinkr-chrome.zip`, `shrinkr-edge.zip`, `shrinkr-firefox.zip` and `shrinkr-safari.zip` (plus a source ZIP for store reviewers) to a [GitHub Release](https://github.com/v1d1tt/Shrinkr/releases). The workflow stops if the tag does not match the manifest version.
-- "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari.
+- "Open in tab" moves the page into a full browser tab. Video jobs move to a tab before they start, with the file. Tested by hand in Chrome, Firefox and Safari. In Safari the icon always opens a full tab, because a Safari extension popup cannot save a file (its download link does nothing) and cannot close itself; see [browser differences](#browser-differences).
 
 ### Benchmark: Canterbury Corpus
 
