@@ -13,6 +13,8 @@ Terms as Shrinkr uses them.
 | Fast mode | DEFLATE with hash chains and lazy matching. |
 | Max mode | DEFLATE with the binary-tree match finder, optimal parsing and block splitting. |
 | `.shr` | Shrinkr's own file format for the BWT + rANS method. |
+| ZIP | An archive of one or more files (PKWARE APPNOTE 6.3). Each file has a local header and its data, stored (method 0) or DEFLATE (method 8); a central directory at the end lists every file. Shrinkr writes and reads it with its own C++ code, without ZIP64, so each file and the whole archive stay under 4 GiB. |
+| Store fallback | A ZIP entry is written stored (method 0) when DEFLATE would make it larger, as with already-compressed data. |
 | Verify | Decompress a file with our own decoder and compare it with the original. |
 | Target | A size or quality goal for lossy modes, reached by binary search. |
 | Round trip | Compress and then decompress; the result must equal the input. |

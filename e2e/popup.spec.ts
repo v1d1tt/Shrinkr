@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test } from "./fixtures.ts";
@@ -47,6 +48,12 @@ test("compresses a file, checks it, and the download gunzips to the original", a
   const shr = readFileSync(await shrDownload.path());
   expect([...shr.subarray(0, 6)]).toEqual([0x89, 0x53, 0x48, 0x52, 1, 20]); // magic, version, block size
   expect(shr.length).toBeLessThan(sample.length / 50);
+
+  // The .zip of the one file: Info-ZIP's unzip opens it.
+  await expect(page.locator("#zip-check")).toHaveText("MATCH");
+  const [zipDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "download .zip" }).click()]);
+  expect(zipDownload.suggestedFilename()).toBe("sample.txt.zip");
+  expect(execFileSync("unzip", ["-p", await zipDownload.path(), "sample.txt"]).equals(sample)).toBe(true);
 
   // After a result, the left button starts a new file.
   await expect(page.getByRole("button", { name: "new file" })).toBeVisible();
@@ -137,4 +144,35 @@ test("max mode on a large file moves to a tab and runs there (D7)", async ({ pag
   await expect(tab.getByRole("radio", { name: "max" })).toBeChecked();
   await expect(tab.locator("#check-verdict b")).toHaveText("MATCH", { timeout: 60_000 });
   await expect(tab.locator("#gz-mode")).toHaveText("max");
+});
+
+test("several files go into one .zip that unzip opens", async ({ page, extensionId }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const files = [
+    { name: "a.txt", mimeType: "text/plain", buffer: sample },
+    { name: "b.txt", mimeType: "text/plain", buffer: Buffer.from("second file\n".repeat(500)) },
+    { name: "noise.bin", mimeType: "application/octet-stream", buffer: Buffer.from(Array.from({ length: 4000 }, (_, i) => (i * 2654435761) >>> 24)) },
+  ];
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.locator("#file").setInputFiles(files);
+  await expect(page.locator("#file-name")).toHaveText("3 files");
+  await page.getByRole("button", { name: "compress" }).click();
+
+  await expect(page.locator("#check-verdict b")).toHaveText("MATCH");
+  await expect(page.locator("#check-verdict span")).toHaveText("all 3 files decode to the originals");
+  await expect(page.locator("#zip-check")).toHaveText("MATCH");
+  // Only the .zip: .gz and .shr hold one file each.
+  await expect(page.locator("#gz-row")).toBeHidden();
+  await expect(page.locator("#shr-row")).toBeHidden();
+  await expect(page.getByRole("link", { name: "download .gz" })).toBeHidden();
+  await expect(page.locator("#zip-row")).toHaveClass(/win/);
+  await expect(page.locator("#file-list")).toContainText("noise.bin");
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "download .zip" }).click()]);
+  expect(download.suggestedFilename()).toBe("shrinkr.zip");
+  const path = await download.path();
+  execFileSync("unzip", ["-t", path]);
+  for (const f of files) expect(execFileSync("unzip", ["-p", path, f.name]).equals(f.buffer)).toBe(true);
+  expect(errors).toEqual([]);
 });

@@ -20,9 +20,14 @@ export function fillFacts(dl: HTMLElement, facts: { label: string; value: string
 
 // Accept a file from an <input type=file> or a drop on its label.
 export function fileTarget(label: HTMLLabelElement, input: HTMLInputElement, onFile: (f: File) => void): void {
+  filesTarget(label, input, (files) => onFile(files[0]));
+}
+
+// The same for one or more files (an <input type=file multiple>).
+export function filesTarget(label: HTMLLabelElement, input: HTMLInputElement, onFiles: (files: File[]) => void): void {
   input.addEventListener("change", () => {
-    const f = input.files?.[0];
-    if (f) onFile(f);
+    const files = [...(input.files ?? [])];
+    if (files.length > 0) onFiles(files);
   });
   label.addEventListener("dragover", (e) => {
     e.preventDefault();
@@ -32,7 +37,7 @@ export function fileTarget(label: HTMLLabelElement, input: HTMLInputElement, onF
   label.addEventListener("drop", (e) => {
     e.preventDefault();
     label.classList.remove("over");
-    const f = e.dataTransfer?.files[0];
-    if (f) onFile(f);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length > 0) onFiles(files);
   });
 }

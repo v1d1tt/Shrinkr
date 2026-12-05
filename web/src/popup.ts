@@ -1,8 +1,8 @@
 // The Shrinkr page. Runs in the toolbar popup or, after "open in tab", in a
 // full tab. It never compresses or decodes anything itself: the worker does.
-import type { FromWorker, ToWorker } from "./messages.ts";
+import type { FromWorker, Output, ToWorker } from "./messages.ts";
 import type { VerifyResult } from "./verify.ts";
-import { type ExtensionApi, fileTarget, fillFacts } from "./dom.ts";
+import { type ExtensionApi, fileTarget, filesTarget, fillFacts } from "./dom.ts";
 import { flags } from "./flags.ts";
 import { clearStaleHandoffs, saveHandoff, takeHandoff } from "./handoff.ts";
 import { initImagePanel } from "./image-panel.ts";
@@ -100,15 +100,20 @@ function showHash(el: HTMLElement, label: string, hash: string | undefined): voi
 // ---- Compress -------------------------------------------------------------
 const fileInput = $<HTMLInputElement>("file");
 const compressBtn = $<HTMLButtonElement>("compress");
-const downloads = { gz: $<HTMLAnchorElement>("download"), shr: $<HTMLAnchorElement>("download-shr") };
+const downloads = {
+  gz: $<HTMLAnchorElement>("download"),
+  shr: $<HTMLAnchorElement>("download-shr"),
+  zip: $<HTMLAnchorElement>("download-zip"),
+};
 const status = $<HTMLParagraphElement>("status");
-// The compress job's state (job-state.ts). After a result, the button
-// starts a new file instead of compressing the same file again.
-let compress: JobState<File> = { kind: "empty" };
+// The compress job's state (job-state.ts): its input is the picked files.
+// After a result, the button starts new files instead of compressing the
+// same files again.
+let compress: JobState<File[]> = { kind: "empty" };
 let compressMode: GzMode = "fast"; // the mode of the job in flight
 const downloadUrls: string[] = [];
 
-function setCompress(e: JobEvent<File>): void {
+function setCompress(e: JobEvent<File[]>): void {
   compress = next(compress, e);
   const v = view(compress, { afterDone: "new file" });
   compressBtn.textContent = v.label === "new file" ? "new file" : "compress";
@@ -145,26 +150,33 @@ function clearResult(): void {
   }
 }
 
-function pickFile(f: File): void {
+const totalSize = (files: File[]) => files.reduce((n, f) => n + f.size, 0);
+
+function pickFiles(files: File[]): void {
   $("drop-hint").hidden = true;
   $("file-line").hidden = false;
-  $("file-name").textContent = f.name;
-  $("file-size").textContent = formatBytes(f.size);
+  $("file-name").textContent = files.length === 1 ? files[0].name : `${files.length} files`;
+  $("file-size").textContent = formatBytes(totalSize(files));
   clearResult();
-  setCompress({ type: "input", input: f }); // drops a job in flight
+  setCompress({ type: "input", input: files }); // drops a job in flight
 }
-fileTarget($<HTMLLabelElement>("drop"), fileInput, pickFile);
+filesTarget($<HTMLLabelElement>("drop"), fileInput, pickFiles);
 
-async function startCompress(f: File, mode: GzMode): Promise<void> {
+async function startCompress(files: File[], mode: GzMode): Promise<void> {
   clearResult();
   const id = ++jobId;
   setCompress({ type: "start", id });
   compressMode = mode;
-  status.textContent = mode === "max" ? "Compressing (max mode and .shr)…" : "Compressing…";
-  const buf = await f.arrayBuffer();
-  if (!accepts(compress, id)) return; // a new file was picked while reading
-  const msg: ToWorker = { type: "compress", id, buf, mode };
-  worker.postMessage(msg, [buf]);
+  status.textContent = mode === "max" ? "Compressing (max mode)…" : "Compressing…";
+  const bufs = await Promise.all(files.map((f) => f.arrayBuffer()));
+  if (!accepts(compress, id)) return; // new files were picked while reading
+  const msg: ToWorker = {
+    type: "compress",
+    id,
+    files: files.map((f, i) => ({ name: f.name, buf: bufs[i], lastModified: f.lastModified })),
+    mode,
+  };
+  worker.postMessage(msg, bufs);
 }
 
 compressBtn.addEventListener("click", async () => {
@@ -174,17 +186,17 @@ compressBtn.addEventListener("click", async () => {
     return;
   }
   if (compress.kind !== "ready" && compress.kind !== "failed") return;
-  const file = compress.input;
+  const files = compress.input;
   const mode = selectedMode();
-  if (ext && needsTab(mode, file.size, inTab)) {
-    // A long job in a popup stops when the popup loses focus: hand the file
-    // to a tab and run it there.
-    await saveHandoff({ file, mode });
+  if (ext && needsTab(mode, totalSize(files), inTab)) {
+    // A long job in a popup stops when the popup loses focus: hand the
+    // files to a tab and run them there.
+    await saveHandoff({ files, mode });
     await ext.tabs.create({ url: ext.runtime.getURL("popup.html?view=tab&job=handoff") });
     window.close();
     return;
   }
-  await startCompress(file, mode);
+  await startCompress(files, mode);
 });
 
 function setDownload(a: HTMLAnchorElement, bytes: Uint8Array, type: string, name: string): void {
@@ -195,9 +207,70 @@ function setDownload(a: HTMLAnchorElement, bytes: Uint8Array, type: string, name
   a.setAttribute("aria-disabled", "false");
 }
 
-function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File, mode: GzMode): void {
-  const gz = new Uint8Array(msg.gz.buf);
-  const shr = new Uint8Array(msg.shr.buf);
+function showCompressed(msg: Extract<FromWorker, { type: "done" }>, files: File[], mode: GzMode): void {
+  const zip = new Uint8Array(msg.zip.buf);
+  const size = totalSize(files);
+  $("gz-mode").textContent = mode;
+  const results: Record<string, { out: Output; size: number }> = { zip: { out: msg.zip, size: zip.length } };
+  if (msg.gz && msg.shr) {
+    results.gz = { out: msg.gz, size: msg.gz.buf.byteLength };
+    results.shr = { out: msg.shr, size: msg.shr.buf.byteLength };
+  }
+  for (const [key, { out, size: n }] of Object.entries(results)) {
+    $(`${key}-size`).textContent = formatBytes(n);
+    // A result larger than the original fills the whole bar.
+    $(`${key}-bar`).style.width = `${size === 0 ? 100 : Math.min(100, (n / size) * 100)}%`;
+    $(`${key}-ratio`).textContent = formatRatio(size, n);
+    $(`${key}-time`).textContent = formatMs(out.ms);
+    const check = $(`${key}-check`);
+    check.textContent = verdict(out.check, true).word;
+    check.classList.toggle("bad", !out.check.match);
+  }
+  // The smallest result in the accent colour.
+  const smallest = Math.min(...Object.values(results).map((r) => r.size));
+  for (const key of ["gz", "shr", "zip"]) {
+    $(`${key}-row`).hidden = !results[key];
+    $(`${key}-row`).classList.toggle("win", results[key]?.size === smallest);
+  }
+
+  // Every result must decode to the original for a MATCH.
+  const checks = Object.values(results).map((r) => r.out.check);
+  const failed = checks.find((c) => !c.match);
+  showVerdict($("check-verdict"), failed ?? msg.zip.check, true);
+  if (!failed) {
+    $("check-verdict").querySelector("span")!.textContent =
+      files.length === 1 ? "all three results decode to the original" : `all ${files.length} files decode to the originals`;
+  }
+  showHash(
+    $("check-hash"),
+    files.length === 1 ? "SHA-256 (original and every result)" : "SHA-256 (all files, joined)",
+    failed ? undefined : msg.zip.check.originalSha256,
+  );
+
+  const one = msg.gz && msg.shr ? { gz: msg.gz, shr: new Uint8Array(msg.shr.buf) } : undefined;
+  $("compare-table").classList.toggle("many", !one);
+  $("many-note").hidden = !!one;
+  $("hex").hidden = !one;
+  $("header-facts").hidden = !one;
+  $("file-list").hidden = !!one;
+  downloads.gz.hidden = !one;
+  downloads.shr.hidden = !one;
+  document.querySelector(".actions")!.classList.toggle("four", !!one);
+  if (one) {
+    showGzip(new Uint8Array(one.gz.buf), files[0], one.gz.crc32);
+    setDownload(downloads.gz, new Uint8Array(one.gz.buf), "application/gzip", outputName(files[0].name));
+    setDownload(downloads.shr, one.shr, "application/octet-stream", outputName(files[0].name, ".shr"));
+  } else {
+    fillFacts($("size-facts"), [{ label: "Original", value: formatBytes(size) }]);
+    fillFacts($("file-list"), files.map((f) => ({ label: f.name, value: formatBytes(f.size) })));
+  }
+  setDownload(downloads.zip, zip, "application/zip", files.length === 1 ? outputName(files[0].name, ".zip") : "shrinkr.zip");
+  $("result").hidden = false;
+  status.textContent = "";
+}
+
+// The first bytes and header facts of the .gz (one file only).
+function showGzip(gz: Uint8Array, f: File, crc32: number): void {
   const hex = hexBytes(gz);
   const hexEl = $("hex");
   hexEl.replaceChildren();
@@ -210,35 +283,8 @@ function showCompressed(msg: Extract<FromWorker, { type: "done" }>, f: File, mod
   fillFacts($("header-facts"), describeGzip(gz));
   fillFacts($("size-facts"), [
     { label: "Original", value: formatBytes(f.size) },
-    { label: "CRC-32", value: formatCrc32(msg.gz.crc32) },
+    { label: "CRC-32", value: formatCrc32(crc32) },
   ]);
-
-  $("gz-mode").textContent = mode;
-  const cells = { gz: { out: msg.gz, size: gz.length }, shr: { out: msg.shr, size: shr.length } };
-  for (const [key, { out, size }] of Object.entries(cells)) {
-    $(`${key}-size`).textContent = formatBytes(size);
-    // A result larger than the original fills the whole bar.
-    $(`${key}-bar`).style.width = `${f.size === 0 ? 100 : Math.min(100, (size / f.size) * 100)}%`;
-    $(`${key}-ratio`).textContent = formatRatio(f.size, size);
-    $(`${key}-time`).textContent = formatMs(out.ms);
-    const check = $(`${key}-check`);
-    check.textContent = verdict(out.check, true).word;
-    check.classList.toggle("bad", !out.check.match);
-  }
-  // The smaller result in the accent colour.
-  $("gz-row").classList.toggle("win", gz.length < shr.length);
-  $("shr-row").classList.toggle("win", shr.length < gz.length);
-
-  // Both files must decode to the original for a MATCH.
-  const failed = !msg.gz.check.match ? msg.gz.check : !msg.shr.check.match ? msg.shr.check : undefined;
-  showVerdict($("check-verdict"), failed ?? msg.gz.check, true);
-  if (!failed) $("check-verdict").querySelector("span")!.textContent = "both results decode to the original";
-  showHash($("check-hash"), "SHA-256 (all three)", failed ? undefined : msg.gz.check.originalSha256);
-  $("result").hidden = false;
-  status.textContent = "";
-
-  setDownload(downloads.gz, gz, "application/gzip", outputName(f.name));
-  setDownload(downloads.shr, shr, "application/octet-stream", outputName(f.name, ".shr"));
 }
 
 // A tab opened for a long job: take the file the popup handed over.
@@ -249,8 +295,8 @@ if (inTab && new URLSearchParams(location.search).get("job") === "handoff") {
       return;
     }
     setMode(h.mode);
-    pickFile(h.file);
-    void startCompress(h.file, h.mode);
+    pickFiles(h.files);
+    void startCompress(h.files, h.mode);
   });
 }
 

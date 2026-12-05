@@ -8,7 +8,7 @@ import type { ImageJob } from "./image-job.ts";
 import type { GzMode } from "./jobs.ts";
 
 export interface Handoff {
-  file: File;
+  files: File[];
   mode: GzMode;
 }
 

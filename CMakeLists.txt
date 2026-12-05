@@ -26,6 +26,7 @@ add_library(shrinkr_core
   core/src/sais.cpp
   core/src/shr.cpp
   core/src/gzip.cpp
+  core/src/zip.cpp
   core/src/huffman.cpp
   core/src/inflate.cpp
   core/src/md5.cpp
@@ -68,7 +69,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1
     -sMAXIMUM_MEMORY=4GB
     -sFILESYSTEM=0
-    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_gzip_max,_sh_shr,_sh_unshr,_sh_crc32,_sh_crc32_bytewise
+    -sEXPORTED_FUNCTIONS=_malloc,_free,_sh_gzip_create,_sh_gzip_update,_sh_gzip_finish,_sh_gzip_out_ptr,_sh_gzip_out_len,_sh_gzip_out_clear,_sh_gzip_crc,_sh_gzip_destroy,_sh_gunzip,_sh_gzip_max,_sh_shr,_sh_unshr,_sh_zip_create,_sh_zip_add,_sh_zip_finish,_sh_zip_destroy,_sh_unzip,_sh_crc32,_sh_crc32_bytewise
     -sEXPORTED_RUNTIME_METHODS=HEAPU8
   )
   return()
@@ -94,7 +95,7 @@ if(SHRINKR_FUZZ)
     #include <cstddef>
     extern \"C\" int LLVMFuzzerTestOneInput(const uint8_t*, size_t) { return 0; }" SHRINKR_HAVE_LIBFUZZER)
   unset(CMAKE_REQUIRED_FLAGS)
-  foreach(target inflate_fuzz shr_fuzz flac_fuzz mp4_fuzz png_fuzz)
+  foreach(target inflate_fuzz shr_fuzz flac_fuzz mp4_fuzz png_fuzz zip_fuzz)
     if(SHRINKR_HAVE_LIBFUZZER)
       add_executable(${target} core/fuzz/${target}.cpp)
       target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
@@ -123,6 +124,7 @@ if(SHRINKR_TESTS)
     core/tests/crc32_test.cpp
     core/tests/deflate_max_test.cpp
     core/tests/gzip_test.cpp
+    core/tests/zip_test.cpp
     core/tests/huffman_test.cpp
     core/tests/inflate_test.cpp
     core/tests/shr_test.cpp
@@ -149,6 +151,17 @@ if(SHRINKR_TESTS)
       -DCLI=$<TARGET_FILE:shrinkr-cli>
       -DWORK=${CMAKE_CURRENT_BINARY_DIR}/difftest
       -P ${CMAKE_CURRENT_SOURCE_DIR}/core/tests/gunzip_diff.cmake)
+
+  # Differential test: unzip -t and Python's zipfile open our ZIP, and our
+  # reader opens Python's.
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  add_test(NAME unzip_checks_our_zip
+    COMMAND ${CMAKE_COMMAND}
+      -DCLI=$<TARGET_FILE:shrinkr-cli>
+      -DPYTHON=${Python3_EXECUTABLE}
+      -DHELPER=${CMAKE_CURRENT_SOURCE_DIR}/core/tests/zip_py.py
+      -DWORK=${CMAKE_CURRENT_BINARY_DIR}/zipdiff
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/core/tests/zip_diff.cmake)
 
   # Differential test: the reference flac tool accepts our FLAC, and ours
   # reads its FLAC.

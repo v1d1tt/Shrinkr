@@ -5,6 +5,7 @@ import type { FromWorker, ToWorker } from "./messages.ts";
 import { gzipMaxWithModule, gzipWithModule } from "./gzip.ts";
 import { shrWithModule } from "./shr.ts";
 import { verifyWithModule } from "./verify.ts";
+import { verifyZipWithModule, zipWithModule } from "./zip.ts";
 
 let modulePromise: Promise<ShrinkrModule> | undefined;
 
@@ -30,7 +31,15 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   try {
     const mod = await loadModule();
     if (msg.type === "compress") {
-      const input = new Uint8Array(msg.buf);
+      const files = msg.files.map((f) => ({ name: f.name, data: new Uint8Array(f.buf), lastModified: f.lastModified }));
+      const zip = timed(() => zipWithModule(mod, files, msg.mode));
+      const zipBuf = zip.value.buffer as ArrayBuffer;
+      const zipOut = { buf: zipBuf, ms: zip.ms, check: await verifyZipWithModule(mod, zip.value, files) };
+      if (files.length !== 1) {
+        reply({ type: "done", id: msg.id, zip: zipOut }, [zipBuf]);
+        return;
+      }
+      const input = files[0].data;
       const gz = timed(() => (msg.mode === "max" ? gzipMaxWithModule(mod, input) : gzipWithModule(mod, input)));
       const shr = timed(() => shrWithModule(mod, input));
       const gzBuf = gz.value.bytes.buffer as ArrayBuffer;
@@ -41,8 +50,9 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
           id: msg.id,
           gz: { buf: gzBuf, ms: gz.ms, crc32: gz.value.crc32, check: await verifyWithModule(mod, gz.value.bytes, input) },
           shr: { buf: shrBuf, ms: shr.ms, check: await verifyWithModule(mod, shr.value, input) },
+          zip: zipOut,
         },
-        [gzBuf, shrBuf],
+        [gzBuf, shrBuf, zipBuf],
       );
     } else {
       const start = performance.now();

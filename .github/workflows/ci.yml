@@ -109,6 +109,16 @@ jobs:
             build-fuzz/shrinkr-cli png "$f" "${f%.png}.ours.png"
           done
           build-fuzz/png_fuzz -max_total_time=60 -max_len=65536 png-corpus
+      # The ZIP reader, 60 s, seeded with our ZIPs and Python's.
+      - name: Fuzz ZIP reader (libFuzzer + ASan + UBSan, 60 s)
+        run: |
+          cmake --build build-fuzz -j --target zip_fuzz
+          mkdir -p zip-corpus
+          build-fuzz/shrinkr-cli zip zip-corpus/ours.zip README.md core/src/zip.cpp one.bin
+          build-fuzz/shrinkr-cli zip zip-corpus/one.zip one.bin
+          python3 core/tests/zip_py.py make deflate zip-corpus/py.zip README.md one.bin
+          python3 core/tests/zip_py.py make store zip-corpus/py-stored.zip one.bin core/src/zip.cpp
+          build-fuzz/zip_fuzz -max_total_time=60 -max_len=65536 zip-corpus
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
