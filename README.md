@@ -14,9 +14,9 @@ https://github.com/user-attachments/assets/7083a071-c94f-40b6-a718-8ddd135542c3
 
 The real extension in Chrome. Left: `alice29.txt` (152,089 B) becomes a 54,369 B `.gz` and a 43,326 B `.shr`, and both decode back to the original. Middle: a 3024 x 4032 photo becomes a JPEG of 298,613 B, under a 300 kB target, with SSIM 0.958. Right: a 7 s phone clip is re-encoded to 900,861 B, under a 1.0 MB target, and Shrinkr's MP4 reader finds every frame.
 
-## Status
+## Features
 
-Version 2 is a rebuild, in six slices ([PRD](docs/PRD.md)). All six are done: 1 (walking skeleton), 2 (DEFLATE and Verify), 3 (max mode and BWT), 4 (images), 5 (audio and video) and 6 (release):
+Version 0.2.0 is released. The design is in the [PRD](docs/PRD.md).
 
 - **Compress, three results side by side:** a file becomes a standard `.gz`, a `.shr` (my own format) and a `.zip`, and the page shows them as size bars against the original, with ratio, time and check below. Several files picked at once go into one `.zip`, because `.gz` and `.shr` hold one file each.
 - **`.gz`, fast mode:** hash chains and lazy matching, length-limited Huffman codes from package-merge, and the smallest of the three block types for each block. Already-compressed data is detected by its byte entropy and stored without a search.
