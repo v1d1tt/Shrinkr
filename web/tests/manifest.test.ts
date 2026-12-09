@@ -35,6 +35,10 @@ describe.each(BROWSERS)("%s manifest", (browser) => {
     expect(m.content_security_policy.extension_pages).toMatch(/^script-src 'self' 'wasm-unsafe-eval';/);
   });
 
+  it("allows network requests only to the extension itself", () => {
+    expect(m.content_security_policy.extension_pages).toMatch(/; connect-src 'self'$/);
+  });
+
   it("opens the popup page, or (Safari) a tab from the background script", () => {
     if (browser === "safari") {
       expect(m.action.default_popup).toBeUndefined();

@@ -14,7 +14,7 @@ jobs:
     name: Lint and test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # zlib is the reference for the differential tests (tests only).
       - name: Install zlib headers
@@ -49,7 +49,7 @@ jobs:
           cmake --build build-rel -j --target shrinkr-bench
           build-rel/shrinkr-bench .cache/canterbury --gate | tee bench.md
           cat bench.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: benchmark
           path: bench.md
@@ -119,7 +119,7 @@ jobs:
           python3 core/tests/zip_py.py make deflate zip-corpus/py.zip README.md one.bin
           python3 core/tests/zip_py.py make store zip-corpus/py-stored.zip one.bin core/src/zip.cpp
           build-fuzz/zip_fuzz -max_total_time=60 -max_len=65536 zip-corpus
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: fuzz-crash
@@ -127,7 +127,7 @@ jobs:
           retention-days: 7
 
       # Same C++ compiled to WebAssembly.
-      - uses: mymindstorm/setup-emsdk@v16
+      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
         with:
           version: 7.0.1
       - name: Build wasm
@@ -135,11 +135,14 @@ jobs:
           emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release
           cmake --build build-wasm -j
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
           cache: npm
       - run: npm ci
+      # Fails on a high or critical advisory in runtime dependencies (none today).
+      - name: npm audit (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Vitest
@@ -152,7 +155,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Playwright (loads dist/chrome as an extension)
         run: npx playwright test
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: playwright-report

@@ -148,7 +148,7 @@ dist/<browser>/  build output (not in git)
 - The **page** never runs compression itself. It sends the file to a **worker** with a transferable `ArrayBuffer` (no copy), and the worker calls the wasm module.
 - The C++ API is **streaming**: each compressor accepts input in parts and produces output in parts, so large files need little memory. WebAssembly in the browser can use at most 4 GB, and we set a limit per file type after measuring it.
 - **Permissions: none.** The old version asked for `<all_urls>` and `storage` and used neither. Downloads use a blob link from the page.
-- Content security policy: `script-src 'self' 'wasm-unsafe-eval'`. No `blob:` workers. This is one likely reason that the old version hung in Safari.
+- Content security policy: `script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self'`. No `blob:` workers. This is one likely reason that the old version hung in Safari.
 - Firefox manifest: `browser_specific_settings.gecko.id` and `data_collection_permissions: { required: ["none"] }`.
 
 ## 8. Quality evidence
