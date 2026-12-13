@@ -137,7 +137,7 @@ image-panel.ts -> image-worker.ts (its own copy of shrinkr.wasm)
                            jpeg: DCT once, then bisection on quality; the browser decodes the result for SSIM, PSNR
 ```
 
-The extension asks for no permissions. Its content security policy is `script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self'`: only its own scripts run, WebAssembly may compile, and the pages can make network requests only to the extension itself (which loads `shrinkr.wasm`). CI runs `npm audit --omit=dev --audit-level=high`, every GitHub Action is pinned to a commit SHA, and Dependabot proposes updates for npm and for the actions.
+The extension asks for no permissions. Its content security policy is `script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self'`: only its own scripts run, WebAssembly may compile, and the pages can make network requests only to the extension itself (which loads `shrinkr.wasm`). CI runs `npm audit --omit=dev --audit-level=high`, every GitHub Action is pinned to a commit SHA, and Dependabot proposes updates for npm and for the actions. Patch and minor updates merge by themselves when CI passes; major updates wait for a manual check.
 
 ## Build from a fresh clone
 
