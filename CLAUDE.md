@@ -4,7 +4,7 @@ Private, in-browser file compressor. C++ core compiled to WebAssembly, plain Typ
 
 ## Project rules
 
-- **Git:** commit only under the user's own git identity. No `Co-Authored-By: Claude` line and no mention of Claude in commit messages, PR titles or PR text.
+- **Git:** commit only under the user's own git identity.
 - **Branch + PR per slice:** each slice works on its own branch (`slice/<NN>-<short-name>`) cut from `origin/main`. At the end of the slice, after its tests pass: one commit, push the branch, open a PR whose body says `Closes #<NN>` (issue number = slice number). Never push mid-slice, never push to `main` directly.
 - **Slice naming:** issue #NN = slice NN (issues #1-#6), branch `slice/NN-<short-name>`, PR title `Slice NN: <ticket title>`. PR numbers do not match slices, because GitHub shares one counter for issues and PRs.
 - **Merging (merge rights granted by the owner on 2026-12-01):** the agent turns on auto-merge for each PR with `gh pr merge <n> --auto --merge --delete-branch`. The PR merges itself when the required CI check is green. Slice 1 adds the CI workflow and makes it a required check on `main` with a ruleset. Merged branches are deleted: GitHub deletes the remote branch, and the agent deletes the local branch and updates local `main`.
